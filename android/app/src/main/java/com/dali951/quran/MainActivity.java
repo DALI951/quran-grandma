@@ -3,12 +3,21 @@ package com.dali951.quran;
 import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.app.Activity;
+import android.app.DownloadManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -32,6 +41,7 @@ import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -51,6 +61,8 @@ public class MainActivity extends Activity {
     private static final String ASSET_PREFIX = "www/";
     private static final String UPDATE_API_URL =
         "https://api.github.com/repos/DALI951/quran-grandma/releases/latest";
+    private static final String UPDATE_CHANNEL_ID = "quran_updates";
+    private static final int UPDATE_NOTIFY_ID = 3001;
 
     private FrameLayout rootContainer;
     private WebView web;
@@ -58,13 +70,17 @@ public class MainActivity extends Activity {
     private volatile boolean destroyed = false;
     private volatile boolean webLoadFailed = false;
     private final AtomicBoolean checkingUpdate = new AtomicBoolean(false);
+    private final AtomicBoolean downloadingUpdate = new AtomicBoolean(false);
+    private volatile long activeDownloadId = -1L;
+    private volatile File activeDownloadFile = null;
+    private BroadcastReceiver downloadReceiver;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
         rootContainer = new FrameLayout(this);
-        rootContainer.setBackgroundColor(0xFFF6F1E7);
+        rootContainer.setBackgroundColor(0xFFF4EFE6);
         rootContainer.setFitsSystemWindows(true);
         setContentView(rootContainer);
 
@@ -72,6 +88,11 @@ public class MainActivity extends Activity {
             Api24ServiceWorkerHelper.install(this);
         }
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Api26NotificationHelper.ensureChannel(this);
+        }
+
+        registerDownloadReceiver();
         attachWebView();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -83,10 +104,31 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void registerDownloadReceiver() {
+        downloadReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (intent == null) {
+                    return;
+                }
+                long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L);
+                if (id != -1L && id == activeDownloadId) {
+                    handleDownloadFinished(id);
+                }
+            }
+        };
+        IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Api33ReceiverHelper.register(this, downloadReceiver, filter);
+        } else {
+            registerReceiver(downloadReceiver, filter);
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private void attachWebView() {
         WebView w = new WebView(this);
-        w.setBackgroundColor(0xFFF6F1E7);
+        w.setBackgroundColor(0xFFF4EFE6);
         w.setFitsSystemWindows(true);
         w.setWebViewClient(createWebViewClient());
 
@@ -293,6 +335,165 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void dispatchUpdateProgress(final String status, final int percent) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (destroyed || isFinishing() || isDestroyed() || web == null) {
+                    return;
+                }
+                try {
+                    JSONObject obj = new JSONObject();
+                    obj.put("status", status);
+                    obj.put("percent", percent);
+                    web.evaluateJavascript(
+                        "window.__onUpdateDownloadProgress && window.__onUpdateDownloadProgress("
+                            + JSONObject.quote(obj.toString()) + ")",
+                        null
+                    );
+                } catch (Exception ignored) {
+                }
+            }
+        });
+    }
+
+    private void postUpdateNotification(String title, String text) {
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) {
+                return;
+            }
+            Notification.Builder builder;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                builder = Api26NotificationHelper.createBuilder(this);
+            } else {
+                builder = createLegacyNotificationBuilder();
+            }
+            builder.setSmallIcon(R.mipmap.ic_launcher);
+            builder.setContentTitle(title);
+            builder.setContentText(text);
+            builder.setAutoCancel(true);
+            nm.notify(UPDATE_NOTIFY_ID, builder.build());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private Notification.Builder createLegacyNotificationBuilder() {
+        return new Notification.Builder(this);
+    }
+
+    private void handleDownloadFinished(long id) {
+        DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+        if (dm == null) {
+            downloadingUpdate.set(false);
+            activeDownloadId = -1L;
+            return;
+        }
+        int status = DownloadManager.STATUS_FAILED;
+        Cursor cursor = null;
+        try {
+            DownloadManager.Query q = new DownloadManager.Query();
+            q.setFilterById(id);
+            cursor = dm.query(q);
+            if (cursor != null && cursor.moveToFirst()) {
+                int col = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS);
+                if (col >= 0) {
+                    status = cursor.getInt(col);
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (cursor != null) {
+                cursor.close();
+            }
+        }
+
+        if (id != activeDownloadId) {
+            return;
+        }
+        activeDownloadId = -1L;
+        downloadingUpdate.set(false);
+
+        if (status == DownloadManager.STATUS_SUCCESSFUL) {
+            dispatchUpdateProgress("completed", 100);
+            postUpdateNotification("اكتمل تحميل التحديث", "اضغط لتثبيت النسخة الجديدة من مصحف قالون");
+            try {
+                Uri fileUri = dm.getUriForDownloadedFile(id);
+                if (fileUri != null) {
+                    Intent install = new Intent(Intent.ACTION_VIEW);
+                    install.setDataAndType(fileUri, "application/vnd.android.package-archive");
+                    install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(install);
+                }
+            } catch (Exception ignored) {
+            }
+        } else {
+            cleanupActiveDownloadFile();
+            dispatchUpdateProgress("failed", -1);
+            postUpdateNotification("فشل تحميل التحديث", "تعذّر إكمال تحميل تحديث مصحف قالون");
+        }
+    }
+
+    private void cleanupActiveDownloadFile() {
+        File f = activeDownloadFile;
+        activeDownloadFile = null;
+        if (f != null && f.exists()) {
+            try {
+                f.delete();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void watchDownloadProgress(final long downloadId) {
+        Thread watcher = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                if (dm == null) {
+                    return;
+                }
+                while (!destroyed && activeDownloadId == downloadId) {
+                    Cursor c = null;
+                    try {
+                        DownloadManager.Query q = new DownloadManager.Query();
+                        q.setFilterById(downloadId);
+                        c = dm.query(q);
+                        if (c == null || !c.moveToFirst()) {
+                            break;
+                        }
+                        int stCol = c.getColumnIndex(DownloadManager.COLUMN_STATUS);
+                        int dlCol = c.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR);
+                        int totCol = c.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES);
+                        int st = stCol >= 0 ? c.getInt(stCol) : DownloadManager.STATUS_RUNNING;
+                        long dl = dlCol >= 0 ? c.getLong(dlCol) : 0L;
+                        long tot = totCol >= 0 ? c.getLong(totCol) : 0L;
+
+                        if (st == DownloadManager.STATUS_SUCCESSFUL || st == DownloadManager.STATUS_FAILED) {
+                            handleDownloadFinished(downloadId);
+                            break;
+                        }
+                        int pct = (tot > 0L) ? (int) Math.min(99L, (dl * 100L) / tot) : -1;
+                        dispatchUpdateProgress("downloading", pct);
+                    } catch (Exception ignored) {
+                        break;
+                    } finally {
+                        if (c != null) {
+                            c.close();
+                        }
+                    }
+                    try {
+                        Thread.sleep(650L);
+                    } catch (InterruptedException e) {
+                        break;
+                    }
+                }
+            }
+        }, "quran-update-progress");
+        watcher.start();
+    }
+
     void handleBack() {
         if (destroyed || isFinishing()) {
             return;
@@ -343,6 +544,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         destroyed = true;
+        if (downloadReceiver != null) {
+            try {
+                unregisterReceiver(downloadReceiver);
+            } catch (Exception ignored) {
+            }
+            downloadReceiver = null;
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backCallbackApi33 != null) {
             Api33BackHelper.unregister(this, backCallbackApi33);
             backCallbackApi33 = null;
@@ -430,6 +638,36 @@ public class MainActivity extends Activity {
                     return true;
                 }
             };
+        }
+    }
+
+    @TargetApi(26)
+    private static final class Api26NotificationHelper {
+        static void ensureChannel(Context ctx) {
+            try {
+                NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm == null) {
+                    return;
+                }
+                NotificationChannel ch = new NotificationChannel(
+                    UPDATE_CHANNEL_ID,
+                    "تحديثات التطبيق",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                );
+                nm.createNotificationChannel(ch);
+            } catch (Throwable ignored) {
+            }
+        }
+
+        static Notification.Builder createBuilder(Context ctx) {
+            return new Notification.Builder(ctx, UPDATE_CHANNEL_ID);
+        }
+    }
+
+    @TargetApi(33)
+    private static final class Api33ReceiverHelper {
+        static void register(Context ctx, BroadcastReceiver receiver, IntentFilter filter) {
+            ctx.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
         }
     }
 
@@ -528,6 +766,28 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void shareText(final String text) {
+            if (text == null || text.isEmpty()) {
+                return;
+            }
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (destroyed || isFinishing()) {
+                        return;
+                    }
+                    try {
+                        Intent send = new Intent(Intent.ACTION_SEND);
+                        send.setType("text/plain");
+                        send.putExtra(Intent.EXTRA_TEXT, text);
+                        startActivity(Intent.createChooser(send, "مشاركة"));
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void checkForUpdate() {
             if (!checkingUpdate.compareAndSet(false, true)) {
                 return;
@@ -546,7 +806,7 @@ public class MainActivity extends Activity {
                         conn.setReadTimeout(5000);
                         conn.setUseCaches(false);
                         conn.setInstanceFollowRedirects(true);
-                        conn.setRequestProperty("User-Agent", "quran-grandma-android");
+                        conn.setRequestProperty("User-Agent", "mushaf-qaloon-android");
                         conn.setRequestProperty("Accept", "application/vnd.github+json");
 
                         int status = conn.getResponseCode();
@@ -638,6 +898,77 @@ public class MainActivity extends Activity {
                 }
             }, "quran-update-check");
             worker.start();
+        }
+
+        @JavascriptInterface
+        public void startUpdateDownload(final String url, final String versionLabel) {
+            if (!isAllowedExternalUrl(url)) {
+                dispatchUpdateProgress("failed", -1);
+                return;
+            }
+            if (!url.toLowerCase(Locale.US).endsWith(".apk")) {
+                openAllowedUrl(url);
+                return;
+            }
+            if (!downloadingUpdate.compareAndSet(false, true)) {
+                return;
+            }
+            try {
+                DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                if (dm == null) {
+                    downloadingUpdate.set(false);
+                    openAllowedUrl(url);
+                    return;
+                }
+                String safeVer = (versionLabel == null ? "latest" : versionLabel).replaceAll("[^0-9A-Za-z._-]", "");
+                if (safeVer.isEmpty()) {
+                    safeVer = "latest";
+                }
+                String fileName = "mushaf-qaloon-v" + safeVer + ".apk";
+                File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                if (dir != null) {
+                    File target = new File(dir, fileName);
+                    if (target.exists()) {
+                        target.delete();
+                    }
+                    activeDownloadFile = target;
+                }
+
+                DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+                req.setTitle("تحديث مصحف قالون " + safeVer);
+                req.setDescription("جاري تحميل التحديث في الخلفية");
+                req.setMimeType("application/vnd.android.package-archive");
+                req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                req.setDestinationInExternalFilesDir(MainActivity.this, Environment.DIRECTORY_DOWNLOADS, fileName);
+
+                long id = dm.enqueue(req);
+                activeDownloadId = id;
+                dispatchUpdateProgress("started", 0);
+                watchDownloadProgress(id);
+            } catch (Exception e) {
+                cleanupActiveDownloadFile();
+                activeDownloadId = -1L;
+                downloadingUpdate.set(false);
+                openAllowedUrl(url);
+            }
+        }
+
+        @JavascriptInterface
+        public void cancelUpdateDownload() {
+            long id = activeDownloadId;
+            activeDownloadId = -1L;
+            downloadingUpdate.set(false);
+            if (id != -1L) {
+                try {
+                    DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                    if (dm != null) {
+                        dm.remove(id);
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            cleanupActiveDownloadFile();
+            dispatchUpdateProgress("cancelled", -1);
         }
 
         @JavascriptInterface
