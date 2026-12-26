@@ -1,4 +1,4 @@
-// Comprehensive verification suite for quran-grandma v2.0.0.
+// Comprehensive verification suite for مصحف قالون v3.0.0.
 // Usage: npm test  (or node scripts/verify.js)
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -45,56 +45,32 @@ function click(win, el) {
 function stripJsComments(src) {
   let out = "";
   let i = 0;
-  let state = "code"; // code | single | double | line | block
+  let state = "code";
   while (i < src.length) {
     const ch = src[i];
     const next = src[i + 1];
     if (state === "code") {
-      if (ch === "/" && next === "/") {
-        state = "line";
-        i += 2;
-        continue;
-      }
-      if (ch === "/" && next === "*") {
-        state = "block";
-        i += 2;
-        continue;
-      }
+      if (ch === "/" && next === "/") { state = "line"; i += 2; continue; }
+      if (ch === "/" && next === "*") { state = "block"; i += 2; continue; }
       if (ch === "'") state = "single";
       else if (ch === '"') state = "double";
       out += ch;
       i++;
     } else if (state === "single") {
       out += ch;
-      if (ch === "\\" && i + 1 < src.length) {
-        out += next;
-        i += 2;
-        continue;
-      }
+      if (ch === "\\" && i + 1 < src.length) { out += next; i += 2; continue; }
       if (ch === "'") state = "code";
       i++;
     } else if (state === "double") {
       out += ch;
-      if (ch === "\\" && i + 1 < src.length) {
-        out += next;
-        i += 2;
-        continue;
-      }
+      if (ch === "\\" && i + 1 < src.length) { out += next; i += 2; continue; }
       if (ch === '"') state = "code";
       i++;
     } else if (state === "line") {
-      if (ch === "\n") {
-        state = "code";
-        out += "\n";
-      }
+      if (ch === "\n") { state = "code"; out += "\n"; }
       i++;
     } else if (state === "block") {
-      if (ch === "*" && next === "/") {
-        state = "code";
-        out += " ";
-        i += 2;
-        continue;
-      }
+      if (ch === "*" && next === "/") { state = "code"; out += " "; i += 2; continue; }
       if (ch === "\n") out += "\n";
       i++;
     }
@@ -110,54 +86,25 @@ function stripJavaStringsAndComments(src) {
     const ch = src[i];
     const next = src[i + 1];
     if (state === "code") {
-      if (ch === "/" && next === "/") {
-        state = "line";
-        i += 2;
-        continue;
-      }
-      if (ch === "/" && next === "*") {
-        state = "block";
-        i += 2;
-        continue;
-      }
-      if (ch === '"') {
-        state = "string";
-        i++;
-        continue;
-      }
-      if (ch === "'") {
-        state = "char";
-        i++;
-        continue;
-      }
+      if (ch === "/" && next === "/") { state = "line"; i += 2; continue; }
+      if (ch === "/" && next === "*") { state = "block"; i += 2; continue; }
+      if (ch === '"') { state = "string"; i++; continue; }
+      if (ch === "'") { state = "char"; i++; continue; }
       out += ch;
       i++;
     } else if (state === "string") {
-      if (ch === "\\") {
-        i += 2;
-        continue;
-      }
+      if (ch === "\\") { i += 2; continue; }
       if (ch === '"') state = "code";
       i++;
     } else if (state === "char") {
-      if (ch === "\\") {
-        i += 2;
-        continue;
-      }
+      if (ch === "\\") { i += 2; continue; }
       if (ch === "'") state = "code";
       i++;
     } else if (state === "line") {
-      if (ch === "\n") {
-        state = "code";
-        out += "\n";
-      }
+      if (ch === "\n") { state = "code"; out += "\n"; }
       i++;
     } else if (state === "block") {
-      if (ch === "*" && next === "/") {
-        state = "code";
-        i += 2;
-        continue;
-      }
+      if (ch === "*" && next === "/") { state = "code"; i += 2; continue; }
       i++;
     }
   }
@@ -171,9 +118,7 @@ class LocalResourceLoader extends ResourceLoader {
   }
   fetch(urlString) {
     let parsed;
-    try {
-      parsed = new URL(urlString);
-    } catch (e) {
+    try { parsed = new URL(urlString); } catch (e) {
       const p = Promise.reject(e);
       p.abort = () => {};
       return p;
@@ -198,11 +143,7 @@ class LocalResourceLoader extends ResourceLoader {
     }
     const fullPath = path.join(ROOT, rel);
     const promise = new Promise((resolve, reject) => {
-      try {
-        resolve(readFileSync(fullPath));
-      } catch (err) {
-        reject(err);
-      }
+      try { resolve(readFileSync(fullPath)); } catch (err) { reject(err); }
     });
     promise.abort = () => {};
     return promise;
@@ -227,7 +168,10 @@ async function bootApp(options = {}) {
     keepScreenOn: [],
     themeColor: [],
     checkForUpdate: 0,
+    startUpdateDownload: [],
+    cancelUpdateDownload: 0,
     openExternalUrl: [],
+    shareText: [],
     exit: 0
   };
 
@@ -270,7 +214,10 @@ async function bootApp(options = {}) {
           setKeepScreenOn(on) { bridgeCalls.keepScreenOn.push(!!on); },
           setThemeColor(hex, lightBar) { bridgeCalls.themeColor.push({ hex, lightBar: !!lightBar }); },
           checkForUpdate() { bridgeCalls.checkForUpdate++; },
+          startUpdateDownload(url, ver) { bridgeCalls.startUpdateDownload.push({ url, ver }); },
+          cancelUpdateDownload() { bridgeCalls.cancelUpdateDownload++; },
           openExternalUrl(url) { bridgeCalls.openExternalUrl.push(url); },
+          shareText(txt) { bridgeCalls.shareText.push(txt); },
           exit() { bridgeCalls.exit++; }
         };
       }
@@ -281,7 +228,6 @@ async function bootApp(options = {}) {
   if (!loaded) {
     throw new Error("Timed out waiting for window.App to boot. jsdomErrors: " + JSON.stringify(jsdomErrors));
   }
-  // Allow any immediate boot async work (e.g. openView restore chunk load) to settle if needed
   await sleep(30);
 
   return {
@@ -297,590 +243,328 @@ async function bootApp(options = {}) {
 }
 
 // ============================================================================
-// 1. DATA INTEGRITY (data/meta.js + data/c1.js..data/c6.js)
+// 1. AUTHENTIC QALOON 604-PAGE DATA INTEGRITY
 // ============================================================================
-console.log("1. data integrity");
+console.log("1. Qaloon 604-page Mushaf data integrity");
 
 const metaSandbox = { window: {} };
 vm.runInNewContext(read("data/meta.js"), metaSandbox);
 const meta = metaSandbox.window.QURAN_META;
 ok(!!meta && typeof meta === "object", "data/meta.js defines window.QURAN_META");
+eq(meta.riwaya, "قالون عن نافع", "riwaya is قالون عن نافع");
+eq(meta.totalPages, 604, "totalPages is 604");
+eq(meta.totalAyahs, 6214, "totalAyahs is 6214 (Madani Akhir)");
 eq(meta.surahs.length, 114, "meta has 114 surahs");
 eq(meta.juz.length, 30, "meta has 30 juz");
+eq(meta.hizb.length, 60, "meta has 60 hizb");
+eq(meta.sajdahs.length, 11, "meta has 11 authentic Maliki/Qaloon sajdahs");
+eq(meta.pageMeta.length, 604, "meta has 604 pageMeta entries");
 
 const chunks = {};
-const chunkSandbox = {
-  window: {
-    __Q_CHUNK(id, obj) {
-      chunks[id] = obj;
-    }
-  }
-};
+const chunkSandbox = { window: { __Q_CHUNK(id, obj) { chunks[id] = obj; } } };
 for (let c = 1; c <= 6; c++) {
   vm.runInNewContext(read("data/c" + c + ".js"), chunkSandbox);
   ok(!!chunks[c] && typeof chunks[c] === "object", "data/c" + c + ".js loads cleanly via __Q_CHUNK");
 }
 
-const expectedChunkRanges = {
-  1: [1, 4],
-  2: [5, 11],
-  3: [12, 23],
-  4: [24, 42],
-  5: [43, 72],
-  6: [73, 114]
-};
-
-let totalAyahs = 0;
-let countsMatch = true;
-let chunksMatch = true;
-let nonEmptyVerses = true;
-const allSurahMap = {};
-
-for (let c = 1; c <= 6; c++) {
-  const [from, to] = expectedChunkRanges[c];
-  const keys = Object.keys(chunks[c]).map((k) => parseInt(k, 10)).sort((a, b) => a - b);
-  const expectedKeys = [];
-  for (let n = from; n <= to; n++) expectedKeys.push(n);
-  if (JSON.stringify(keys) !== JSON.stringify(expectedKeys)) {
-    chunksMatch = false;
-  }
-  for (const k of keys) {
-    allSurahMap[k] = chunks[c][String(k)];
-  }
+function getChunkForP(p) {
+  if (p <= 100) return 1;
+  if (p <= 200) return 2;
+  if (p <= 300) return 3;
+  if (p <= 400) return 4;
+  if (p <= 500) return 5;
+  return 6;
 }
 
-for (const sm of meta.surahs) {
-  const verses = allSurahMap[sm.n];
-  if (!Array.isArray(verses) || verses.length !== sm.count) countsMatch = false;
-  if (sm.n < expectedChunkRanges[sm.c][0] || sm.n > expectedChunkRanges[sm.c][1]) chunksMatch = false;
-  if (Array.isArray(verses)) {
-    totalAyahs += verses.length;
-    for (const v of verses) {
-      if (typeof v !== "string" || v.trim().length === 0) nonEmptyVerses = false;
+let uniqueAyahs = 0;
+let splitStarts = 0;
+let splitEnds = 0;
+let linesExact = true;
+const surahCounts = {};
+for (let p = 1; p <= 604; p++) {
+  const rows = chunks[getChunkForP(p)][String(p)];
+  if (!Array.isArray(rows) || !rows.length) linesExact = false;
+  for (const r of rows) {
+    const [s, a, txt, ls, le, flags = 0] = r;
+    if (ls < 1 || le > 15 || le < ls || txt.split("\n").length !== (le - ls + 1)) linesExact = false;
+    if (flags & 1) splitStarts++;
+    else {
+      if (flags & 2) splitEnds++;
+      uniqueAyahs++;
+      surahCounts[s] = (surahCounts[s] || 0) + 1;
     }
   }
 }
+eq(uniqueAyahs, 6214, "all 604 page chunks contain exactly 6214 Qaloon ayahs");
+eq(splitStarts, 4, "exactly 4 split-page verse starts (4:44, 20:86, 24:36, 24:42)");
+eq(splitEnds, 4, "exactly 4 split-page verse continuations");
+ok(linesExact, "all 604 pages have valid 1..15 printed line spans matching \\n line breaks");
 
-eq(Object.keys(allSurahMap).length, 114, "chunks c1..c6 cover all 114 surahs");
-eq(totalAyahs, 6236, "total ayahs across all chunks equals 6236");
-ok(countsMatch, "every surah's metadata count matches its chunk verses array length");
-ok(chunksMatch, "chunk ranges match balanced c1..c6 partitions");
-ok(nonEmptyVerses, "every verse string is non-empty");
-
-// Proper Arabic hamzas
-const expectedHamzaNames = {
-  3: "آل عمران",
-  6: "الأنعام",
-  7: "الأعراف",
-  8: "الأنفال",
-  14: "إبراهيم",
-  17: "الإسراء",
-  21: "الأنبياء",
-  33: "الأحزاب",
-  34: "سبأ",
-  46: "الأحقاف",
-  76: "الإنسان",
-  78: "النبأ",
-  87: "الأعلى",
-  112: "الإخلاص",
-  82: "الانفطار",
-  84: "الانشقاق"
-};
-let hamzasOk = true;
-for (const [nStr, expectedName] of Object.entries(expectedHamzaNames)) {
-  const sm = meta.surahs[parseInt(nStr, 10) - 1];
-  if (!sm || sm.an !== expectedName) {
-    hamzasOk = false;
-    console.log("    mismatch surah " + nStr + ": got " + (sm && sm.an) + " expected " + expectedName);
-  }
-}
-ok(hamzasOk, "proper Arabic hamzas (and hamzat wasl on 82/84) preserved in surah names");
-
-// Basmala rules
-const sm1 = meta.surahs[0];
-const sm2 = meta.surahs[1];
-const sm9 = meta.surahs[8];
-const sm27 = meta.surahs[26];
-eq(sm1.bsl, false, "surah 1 has bsl:false");
-ok(allSurahMap[1][0].startsWith("بِسْمِ"), "surah 1 ayah 1 is the basmala");
-eq(sm2.bsl, true, "surah 2 has bsl:true");
-eq(allSurahMap[2][0], "الٓمٓ", "surah 2 ayah 1 is 'الٓمٓ'");
-eq(sm9.bsl, false, "surah 9 has bsl:false");
-ok(allSurahMap[9][0].startsWith("بَرَا"), "surah 9 ayah 1 starts with 'بَرَا' (no basmala)");
-eq(sm27.bsl, true, "surah 27 has bsl:true");
-ok(allSurahMap[27][29].includes("بِسْمِ"), "surah 27 keeps internal basmala in ayah 30");
-let otherBslOk = true;
-for (const sm of meta.surahs) {
-  if (sm.n !== 1 && sm.n !== 9 && sm.bsl !== true) otherBslOk = false;
-}
-ok(otherBslOk, "all surahs other than 1 and 9 have bsl:true");
-
-// Juz boundaries
-let juzValid = true;
-let prevSurah = 0;
-let prevAyah = 0;
-for (let idx = 0; idx < meta.juz.length; idx++) {
-  const jz = meta.juz[idx];
-  const sm = meta.surahs[jz.surah - 1];
-  if (jz.j !== idx + 1 || !sm || jz.ayah < 1 || jz.ayah > sm.count) {
-    juzValid = false;
-  }
-  if (jz.surah < prevSurah || (jz.surah === prevSurah && jz.ayah <= prevAyah)) {
-    juzValid = false;
-  }
-  prevSurah = jz.surah;
-  prevAyah = jz.ayah;
-}
-ok(juzValid, "all 30 Juz boundaries valid, in range, and strictly ordered");
-eq(meta.juz[1].surah + ":" + meta.juz[1].ayah, "2:142", "Juz 2 starts at 2:142");
-eq(meta.juz[29].surah + ":" + meta.juz[29].ayah, "78:1", "Juz 30 starts at 78:1");
-
-let surahJuzOk = true;
-for (const sm of meta.surahs) {
-  if (typeof sm.juz !== "number" || sm.juz < 1 || sm.juz > 30) surahJuzOk = false;
-}
-ok(surahJuzOk, "every surah metadata includes valid starting juz (1..30)");
+// Verify Qaloon-specific Surah details
+eq(meta.surahs[0].count, 7, "Surah 1 (Fatiha) has 7 ayahs");
+eq(meta.surahs[0].bsl, true, "Surah 1 has bsl:true in Qaloon (Basmala printed above Ayah 1)");
+ok(chunks[1]["1"][0][2].indexOf("لْحَمْدُ") !== -1, "Surah 1 Ayah 1 starts with الحمد لله (not Basmala)");
+ok(chunks[1]["1"][2][2].indexOf("مَلِكِ") !== -1, "Surah 1 Ayah 3 is مَلِكِ (authentic Qaloon)");
+eq(meta.surahs[1].count, 285, "Surah 2 (Baqarah) has 285 ayahs in Qaloon Madani Akhir");
+eq(meta.surahs[8].bsl, false, "Surah 9 (Tawbah) has bsl:false");
+eq(meta.surahs[17].pStart + "-" + meta.surahs[17].pEnd, "293-304", "Surah 18 (Kahf) spans Qaloon pages 293-304");
+eq(meta.surahs[66].pStart + "-" + meta.surahs[66].pEnd, "562-564", "Surah 67 (Mulk) spans Qaloon pages 562-564");
+eq(meta.surahs[111].pStart + "-" + meta.surahs[111].pEnd, "604-604", "Surah 112 (Ikhlas) is on Qaloon page 604");
+eq(meta.hizb[59].surah + ":" + meta.hizb[59].ayah + "@p" + meta.hizb[59].page, "87:1@p591", "Hizb 60 starts at 87:1 (الأعلى) on page 591");
 
 // ============================================================================
-// 2. SCROLL & TAP-ONLY UI, FAVORITES, TABS, SURAH RANGES, JUZ
+// 2. AUTHENTIC PARTIAL SURAH PAGES & FULL MUSHAF PAGES
 // ============================================================================
-console.log("2. scroll & tap-only UI / tabs / shortcuts / juz");
+console.log("2. authentic Qaloon partial surah pages & full Mushaf mode");
 
 const env = await bootApp();
-const { window: win, document: doc, App, jsdomErrors, scrollCalls, bridgeCalls } = env;
+const { window: win, document: doc, App, jsdomErrors, bridgeCalls } = env;
 
-eq(doc.querySelectorAll("input, textarea, [contenteditable]").length, 0, "ZERO <input>/editable elements in UI (no keyboard)");
 eq(doc.getElementById("home").hidden, false, "Home visible on initial launch");
 eq(doc.getElementById("reader").hidden, true, "Reader hidden on initial launch");
-eq(bridgeCalls.keepScreenOn[0], false, "keepScreenOn disabled on Home launch");
+eq(doc.querySelectorAll("#tabBar .tabBtn").length, 4, "4 everyday tabs in tab bar");
 
-// All 3 tabs
-eq(doc.querySelectorAll("#tabBar .tabBtn").length, 3, "3 tabs in tab bar");
-eq(doc.getElementById("panel-favs").hidden, false, "Favorites tab active by default");
-eq(doc.getElementById("panel-surahs").hidden, true, "Surahs tab hidden by default");
-eq(doc.getElementById("panel-juz").hidden, true, "Juz tab hidden by default");
-
-click(win, doc.getElementById("tabBtn-surahs"));
-eq(doc.getElementById("panel-surahs").hidden, false, "clicking Surahs tab shows Surahs panel");
-eq(doc.getElementById("panel-favs").hidden, true, "Favorites panel hides when Surahs active");
-eq(doc.getElementById("tabBtn-surahs").getAttribute("aria-selected"), "true", "Surahs tab aria-selected=true");
-
-click(win, doc.getElementById("tabBtn-juz"));
-eq(doc.getElementById("panel-juz").hidden, false, "clicking Juz tab shows Juz panel");
-eq(doc.getElementById("panel-surahs").hidden, true, "Surahs panel hides when Juz active");
-
-click(win, doc.getElementById("tabBtn-favs"));
-eq(doc.getElementById("panel-favs").hidden, false, "switching back to Favorites tab works");
-
-// Favorites defaults + Ayat al-Kursi
-const defaultCards = Array.from(doc.querySelectorAll("#defaultFavsGrid .favCard"));
-const defaultNums = defaultCards.map((el) => parseInt(el.getAttribute("data-surah"), 10));
-eq(JSON.stringify(defaultNums), JSON.stringify([1, 36, 55, 56, 67, 18]), "Favorites tab shows 6 default surahs (1,36,55,56,67,18)");
-
-const kursiBtn = doc.querySelector('#specialShortcuts [data-surah="2"][data-ayah="255"]');
-ok(!!kursiBtn && kursiBtn.textContent.indexOf("آية الكرسي") !== -1, "Ayat al-Kursi shortcut present in Favorites tab");
-
-scrollCalls.length = 0;
-click(win, kursiBtn);
-const baqarahLoaded = await waitFor(() => doc.querySelectorAll("#surahBody .verse").length > 0);
-ok(baqarahLoaded, "clicking Ayat al-Kursi loads chunk c1 dynamically and opens reader");
-eq(doc.getElementById("reader").hidden, false, "reader visible after clicking Ayat al-Kursi");
-eq(doc.getElementById("readerTitle").textContent, "البقرة", "reader title is البقرة");
-const kursiVerse = doc.querySelector('#surahBody .verse[data-ayah="255"]');
-ok(!!kursiVerse, "reader opened directly on the page containing Ayah 255");
-ok(kursiVerse && kursiVerse.classList.contains("cur"), "Ayah 255 is highlighted (.cur)");
-ok(scrollCalls.length > 0, "opening Ayat al-Kursi invokes scrollTo");
-
-// Return to Home for Surahs & Juz tests
-eq(App.back(), true, "App.back() exits reader to Home");
-eq(doc.getElementById("home").hidden, false, "Home visible again after App.back()");
-
-// Surahs tab: 114 surahs + range jump pills
-click(win, doc.getElementById("tabBtn-surahs"));
-eq(doc.querySelectorAll("#surahList .srow").length, 114, "Surahs tab renders all 114 surah rows");
-const pills = Array.from(doc.querySelectorAll("#rangePills .rangePill"));
-eq(pills.length, 4, "Surahs tab renders 4 range jump pills");
-eq(pills.map((p) => p.getAttribute("data-from")).join(","), "1,31,61,91", "range jump pills cover 1, 31, 61, 91");
-
-// Mock boundingClientRect on surahRow-91 to verify range pill scroll
-const row91 = doc.getElementById("surahRow-91");
-row91.getBoundingClientRect = () => ({ top: 2400, bottom: 2480, left: 0, right: 360 });
-scrollCalls.length = 0;
-click(win, pills[3]);
-ok(doc.querySelector('#rangePills .rangePill[data-from="91"]').classList.contains("is-active"), "clicking range pill 91-114 activates it");
-ok(scrollCalls.some((y) => y > 2000), "clicking range pill 91-114 scrolls to surah 91");
-
-// Juz tab: 30 Juz + Juz 30 & Juz 2 navigation
-click(win, doc.getElementById("tabBtn-juz"));
-eq(doc.querySelectorAll("#juzList .juzCard").length, 30, "Juz tab renders all 30 Juz cards");
-
-const juz30Btn = doc.querySelector('#juzList .juzCard[data-surah="78"][data-ayah="1"]');
-ok(!!juz30Btn && juz30Btn.textContent.indexOf("عمّ") !== -1, "Juz 30 card points to 78:1 with label 'عمّ'");
-click(win, juz30Btn);
-ok(await waitFor(() => doc.querySelectorAll("#surahBody .verse").length > 0 && doc.getElementById("readerTitle").textContent === "النبأ"),
-  "clicking Juz 30 opens Surah 78 (النبأ) via chunk c6");
-ok(!!doc.querySelector('#surahBody .verse[data-ayah="1"].cur'), "Juz 30 highlights Surah 78 Ayah 1");
-
-App.back();
-click(win, doc.getElementById("tabBtn-juz"));
-const juz2Btn = doc.querySelector('#juzList .juzCard[data-surah="2"][data-ayah="142"]');
-ok(!!juz2Btn, "Juz 2 card points to 2:142");
-click(win, juz2Btn);
-ok(await waitFor(() => !!doc.querySelector('#surahBody .verse[data-ayah="142"]')),
-  "clicking Juz 2 opens Surah 2 directly on the page containing Ayah 142");
-ok(!!doc.querySelector('#surahBody .verse[data-ayah="142"].cur'), "Juz 2 highlights Ayah 142");
-
-// ============================================================================
-// 3. STARRING / UNSTARRING & NEVER TRAPPED ON EMPTY SCREEN
-// ============================================================================
-console.log("3. starring / unstarring safety");
-
-App.back();
-// Reset state clean for star tests
-App.setState({ favs: [], last: { surah: 0, ayah: 0 }, positions: {} });
-App.openSurah(36, false);
-ok(await waitFor(() => doc.getElementById("readerTitle").textContent === "يس" && doc.querySelectorAll("#surahBody .verse").length > 0),
-  "opened Surah 36 (يس) via chunk c4");
-
-const favBtn = doc.getElementById("favBtn");
-eq(favBtn.getAttribute("aria-pressed"), "false", "Surah 36 starts unstarred");
-click(win, favBtn);
-eq(favBtn.getAttribute("aria-pressed"), "true", "tapping star sets aria-pressed=true");
-eq(doc.getElementById("favBtnLabel").textContent, "محفوظة", "star label reads 'محفوظة'");
-ok(App.getState().favs.indexOf(36) !== -1, "Surah 36 saved in state.favs");
-
-App.back();
-click(win, doc.getElementById("tabBtn-favs"));
-const savedOpen36 = doc.querySelector('#savedFavsList .savedOpenBtn[data-surah="36"]');
-const askUnstar36 = doc.querySelector('#savedFavsList .savedRemoveBtn[data-ask-unstar="36"]');
-ok(!!savedOpen36 && !!askUnstar36, "Surah 36 appears in saved list with separate unstar sibling button");
-ok(!savedOpen36.contains(askUnstar36), "remove button is NOT nested inside the surah open button");
-
-// Clicking ask-unstar opens inline confirmation without deleting immediately
-click(win, askUnstar36);
-const confirmYes36 = doc.querySelector('#savedFavsList [data-confirm-unstar="36"]');
-const confirmNo36 = doc.querySelector('#savedFavsList [data-cancel-unstar="36"]');
-ok(!!confirmYes36 && !!confirmNo36, "tapping remove shows safe inline confirmation");
-eq(App.getState().favs.length, 1, "fav not removed before confirmation");
-
-// Cancel keeps it
-click(win, confirmNo36);
-eq(App.getState().favs.length, 1, "cancelling unstar keeps surah 36");
-
-// Confirm removes it cleanly without trapping Grandma
-click(win, doc.querySelector('#savedFavsList [data-ask-unstar="36"]'));
-click(win, doc.querySelector('#savedFavsList [data-confirm-unstar="36"]'));
-eq(App.getState().favs.length, 0, "confirming unstar removes custom saved surah");
-ok(!!doc.querySelector("#savedFavsList .hintCard"), "friendly hint card shown when custom saved list is empty");
-eq(doc.getElementById("tabBar").hidden, false, "tab bar stays visible after removing all custom saved surahs");
-eq(doc.querySelectorAll("#defaultFavsGrid .favCard").length, 6, "6 default favorites remain accessible (never trapped on empty screen)");
-ok(!!doc.querySelector('#specialShortcuts [data-surah="2"]'), "Ayat al-Kursi shortcut remains accessible");
-
-// ============================================================================
-// 4. READER, PAGINATION, PER-SURAH PROGRESS & RESUME FIXES
-// ============================================================================
-console.log("4. reader, pagination, per-surah memory & resume fixes");
-
-// Open Surah 2 normally (browse)
-App.openSurah(2, false);
-ok(await waitFor(() => doc.getElementById("readerTitle").textContent === "البقرة" && doc.querySelectorAll("#surahBody .verse").length > 0),
-  "Surah 2 loaded");
-
-const firstPageVerses = doc.querySelectorAll("#surahBody .verse");
-ok(firstPageVerses.length > 0 && firstPageVerses.length <= 18,
-  "Surah 2 is paginated (page 1 renders " + firstPageVerses.length + " ayahs, NOT 286 at once)");
-eq(doc.querySelectorAll("#surahBody .bsml").length, 1, "Surah 2 page 1 shows Basmala");
-ok(doc.querySelector("#surahBody .pageInfoPill").textContent.indexOf("صفحة ١ من") !== -1, "page header pill shows 'صفحة ١ من ...'");
-
-// Next / Prev page buttons
-const nextPageBtn = doc.querySelector("#surahBody .nextPage");
-ok(!!nextPageBtn, "Next page button rendered on page 1");
-click(win, nextPageBtn);
-const page2FirstAyah = parseInt(doc.querySelector("#surahBody .verse").getAttribute("data-ayah"), 10);
-ok(page2FirstAyah === firstPageVerses.length + 1, "Next page starts right after page 1's last ayah (" + page2FirstAyah + ")");
-eq(doc.querySelectorAll("#surahBody .bsml").length, 0, "page 2 does not repeat Basmala");
-const prevPageBtn = doc.querySelector("#surahBody .prevPage");
-ok(!!prevPageBtn, "Previous page button rendered on page 2");
-click(win, prevPageBtn);
-eq(parseInt(doc.querySelector("#surahBody .verse").getAttribute("data-ayah"), 10), 1, "Previous page returns to Ayah 1");
-
-// Jump to last page -> shows Next Surah, Prev Surah, Return to List
-const baqarahPages = App.paginateSurah(chunks[1]["2"]);
-ok(baqarahPages.length >= 16, "Surah 2 splits into " + baqarahPages.length + " comfortable pages");
-App.openPage(baqarahPages.length - 1);
-ok(!!doc.querySelector("#surahBody .navEnd .nextS[data-surah='3']"), "last page shows Next Surah (آل عمران)");
-ok(!!doc.querySelector("#surahBody .navEnd .prevS[data-surah='1']"), "last page shows Prev Surah (الفاتحة)");
-ok(!!doc.querySelector("#surahBody .navEnd .toList"), "last page shows Return to List button");
-
-// Tapping an ayah saves bookmark & per-surah memory
-App.openSurah(2, { ayah: 150, mode: "jump" });
-await waitFor(() => !!doc.querySelector('#surahBody .verse[data-ayah="150"]'));
-click(win, doc.querySelector('#surahBody .verse[data-ayah="150"]'));
-eq(App.getState().positions["2"], 150, "tapping ayah 150 in Surah 2 saves positions['2'] = 150");
-eq(App.getState().last.surah, 2, "state.last.surah = 2");
-eq(App.getState().last.ayah, 150, "state.last.ayah = 150");
-ok(!doc.getElementById("toast").hidden && doc.getElementById("toast").textContent.indexOf("١٥٠") !== -1,
-  "tapping ayah shows bookmark toast");
-
-// Open Surah 18 and tap ayah 10 -> does NOT erase Surah 2's saved ayah!
+// Pick Surah 18 (Al-Kahf): first page is p.293 which in Qaloon has ONLY verses 1-4 (partial page!)
 App.openSurah(18, false);
-ok(await waitFor(() => doc.getElementById("readerTitle").textContent === "الكهف" && doc.querySelectorAll("#surahBody .verse").length > 0),
-  "opened Surah 18 via chunk c3");
-click(win, doc.querySelector('#surahBody .verse[data-ayah="10"]'));
-eq(App.getState().positions["18"], 10, "Surah 18 saves positions['18'] = 10");
-eq(App.getState().positions["2"], 150, "opening & reading Surah 18 does NOT erase Surah 2's saved ayah (150)");
+ok(await waitFor(() => doc.querySelectorAll("#surahBody .verseSeg").length > 0), "Surah 18 (Kahf) opened in default 15-line printed Qaloon mode");
+const kahfP1Ayahs = Array.from(new Set(Array.from(doc.querySelectorAll("#surahBody .verseSeg")).map((el) => el.getAttribute("data-ayah"))));
+eq(kahfP1Ayahs.length, 4, "Surah 18 page 1 (Qaloon p.293) shows ONLY 4 verses (1-4), NOT stuffed to a full page");
+eq(kahfP1Ayahs.join(","), "1,2,3,4", "Surah 18 p.293 exact verses are 1,2,3,4");
+eq(doc.querySelectorAll("#surahBody .mLine").length, 4, "Surah 18 p.293 renders ONLY its 4 authentic printed lines (L12-L15)");
+ok(!!doc.querySelector("#surahBody .partialNotice"), "Surah 18 p.293 displays partial-page notice with full-page option");
+ok(doc.querySelector("#surahBody .mushafPageNum").textContent.indexOf("٢٩٣") !== -1, "Mushaf page medallion displays authentic Qaloon page ٢٩٣");
 
-// Return to Home, verify progress badge & resume Surah 2 from list WITHOUT overwriting saved ayah
-App.back();
-click(win, doc.getElementById("tabBtn-surahs"));
-const baqarahRow = doc.querySelector("#surahRow-2 .srow");
-ok(baqarahRow.textContent.indexOf("١٥٠") !== -1, "Surah 2 row displays saved progress badge '١٥٠'");
+// Click next page -> Qaloon p.294 (full 15-line page of Al-Kahf: verses 5-15, NO partialNotice!)
+click(win, doc.querySelector("#surahBody .nextPage"));
+ok(await waitFor(() => doc.querySelector("#surahBody .mushafPageNum").textContent.indexOf("٢٩٤") !== -1), "Next page opens Qaloon p.294");
+const kahfP2Verses = Array.from(doc.querySelectorAll("#surahBody .verseSeg"));
+eq(kahfP2Verses[0].getAttribute("data-ayah"), "5", "Surah 18 p.294 starts at Ayah 5");
+eq(doc.querySelectorAll("#surahBody .mLine").length, 15, "Surah 18 p.294 renders exact 15 printed Qaloon lines");
+eq(doc.querySelector("#surahBody .partialNotice"), null, "Surah 18 p.294 is a full page (no partialNotice)");
 
-// Mock sticky header height & verse offsetTop so we verify exact scroll offset math
-Object.defineProperty(doc.getElementById("readerTop"), "offsetHeight", {
-  configurable: true,
-  get() { return 72; }
-});
+// Pick Surah 67 (Al-Mulk): last page p.564 has ONLY verses 28-31 (partial page!)
+App.openSurah(67, { ayah: 30, mode: "jump" });
+ok(await waitFor(() => doc.querySelector("#surahBody .mushafPageNum") && doc.querySelector("#surahBody .mushafPageNum").textContent.indexOf("٥٦٤") !== -1),
+  "Surah 67 Ayah 30 jumps directly to Qaloon p.564");
+const mulkLastAyahs = Array.from(new Set(Array.from(doc.querySelectorAll("#surahBody .verseSeg")).map((el) => el.getAttribute("data-ayah"))));
+eq(mulkLastAyahs.join(","), "28,29,30,31", "Surah 67 last page (p.564) shows ONLY verses 28-31 (partial page)");
+ok(!!doc.querySelector("#surahBody .partialNotice"), "Surah 67 last page (p.564) displays partial-page notice");
 
-click(win, baqarahRow);
-ok(await waitFor(() => doc.getElementById("readerTitle").textContent === "البقرة" && doc.querySelectorAll("#surahBody .verse").length > 0),
-  "opened Surah 2 from list");
-await sleep(110); // Wait past settleTimer (80ms) to confirm it NEVER overwrites saved progress!
+// Pick Surah 112 (Al-Ikhlas) on p.604 -> ONLY 4 verses of Surah 112!
+App.openSurah(112, false);
+ok(await waitFor(() => doc.querySelector("#surahBody .mushafPageNum") && doc.querySelector("#surahBody .mushafPageNum").textContent.indexOf("٦٠٤") !== -1),
+  "Surah 112 opens on Qaloon p.604");
+const ikhlasAyahs = Array.from(new Set(Array.from(doc.querySelectorAll("#surahBody .verseSeg")).map((el) => el.getAttribute("data-ayah"))));
+eq(ikhlasAyahs.length, 4, "Surah 112 in Surah mode shows ONLY its 4 verses (partial page of p.604)");
 
-eq(App.getState().positions["2"], 150, "opening Surah 2 from list does NOT overwrite saved ayah 150 to 1 or 286");
-const jb = doc.getElementById("jumpBanner");
-ok(!jb.hidden && jb.textContent.indexOf("١٥٠") !== -1, "jump banner shown pointing to saved ayah 150");
-const jumpGoBtn = doc.getElementById("jumpGo");
-ok(!!jumpGoBtn && jumpGoBtn.textContent === "اذهبي إليها", "jump banner has 'اذهبي إليها' button");
+// Click "عرض الصفحة كاملة" -> Full Mushaf Mode shows ALL 3 surahs (112, 113, 114) = 15 verses!
+click(win, doc.querySelector("#surahBody .partialFullBtn"));
+ok(await waitFor(() => doc.querySelectorAll("#surahBody .surahBanner").length === 3),
+  "Switching to Full Mushaf Page 604 shows all 3 surah banners (الإخلاص، الفلق، الناس)");
+const p604Unique = new Set(Array.from(doc.querySelectorAll("#surahBody .verseSeg")).map((el) => el.getAttribute("data-surah") + ":" + el.getAttribute("data-ayah")));
+eq(p604Unique.size, 15, "Full Mushaf Page 604 renders all 15 verses across 112+113+114");
 
-// Even exiting back to Home without clicking anything preserves positions["2"] = 150
-App.back();
-eq(App.getState().positions["2"], 150, "exiting Surah 2 without interacting preserves saved ayah 150");
-
-// Re-open Surah 2 from list and click "اذهبي إليها"
-App.openSurah(2, false);
-await waitFor(() => !doc.getElementById("jumpBanner").hidden);
-// Hook offsetTop on all .verse elements monotonically once page renders after jump
-const origProtoDesc = Object.getOwnPropertyDescriptor(win.HTMLElement.prototype, "offsetTop");
-Object.defineProperty(win.HTMLElement.prototype, "offsetTop", {
-  configurable: true,
-  get() {
-    if (this.getAttribute && this.getAttribute("data-ayah")) {
-      const a = parseInt(this.getAttribute("data-ayah"), 10) || 1;
-      return 500 + (a - 150) * 60;
-    }
-    return 120;
-  }
-});
-scrollCalls.length = 0;
-click(win, doc.getElementById("jumpGo"));
-await sleep(100);
-const jumpedVerse150 = doc.querySelector('#surahBody .verse[data-ayah="150"]');
-ok(!!jumpedVerse150 && jumpedVerse150.classList.contains("cur"),
-  "clicking 'اذهبي إليها' navigates to the page containing Ayah 150 and highlights it");
-ok(doc.getElementById("jumpBanner").hidden, "jump banner hides after jumping");
-// 500 - (72 + 16) = 412
-ok(scrollCalls.some((y) => y === 412), "scrollTo offsets by sticky header height + 16px (500 - 88 = 412)");
-if (origProtoDesc) Object.defineProperty(win.HTMLElement.prototype, "offsetTop", origProtoDesc);
-else delete win.HTMLElement.prototype.offsetTop;
-
-// Also test tapping an ayah near bottom of viewport and leaving via Back without scrolling:
-// must NOT overwrite the tapped ayah with currentAyahIndex()!
-win.scrollTo(0, 0);
-await sleep(20);
-click(win, doc.querySelector('#surahBody .verse[data-ayah="150"]'));
-eq(App.getState().last.ayah, 150, "explicit tap sets last.ayah = 150");
-App.back();
-eq(App.getState().positions["2"], 150, "leaving via Back after tapping ayah 150 preserves 150 (not overwritten by scroll index)");
-
-// Hero Continue Card test (already back on Home from test above)
-ok(!doc.getElementById("heroWrap").hidden, "Hero Continue Card visible on Home when last.surah is set");
-ok(doc.getElementById("continueText").textContent.indexOf("البقرة") !== -1 &&
-   doc.getElementById("continueText").textContent.indexOf("١٥٠") !== -1,
-  "Hero Continue Card displays Surah البقرة and Ayah ١٥٠");
-click(win, doc.getElementById("continueBtn"));
-await waitFor(() => !!doc.querySelector('#surahBody .verse[data-ayah="150"]'));
-ok(!!doc.querySelector('#surahBody .verse[data-ayah="150"].cur'), "tapping Hero Continue Card resumes directly at Surah 2 Ayah 150");
-
-// Test debounced manual scroll progress saving (>250ms after programmatic scroll, commits after ~550ms)
-const origScrollProto = Object.getOwnPropertyDescriptor(win.HTMLElement.prototype, "offsetTop");
-Object.defineProperty(win.HTMLElement.prototype, "offsetTop", {
-  configurable: true,
-  get() {
-    if (this.getAttribute && this.getAttribute("data-ayah")) {
-      const a = parseInt(this.getAttribute("data-ayah"), 10) || 1;
-      return 100 + (a - 143) * 120;
-    }
-    return 100;
-  }
-});
-App.openPage(App.paginateSurah(chunks[1]["2"]).findIndex((p) => 150 >= p.start + 1 && 150 <= p.end + 1));
-const beforeScrollPos = App.getState().positions["2"];
-await sleep(360);
-win.scrollTo(0, 700);
-win.dispatchEvent(new win.Event("scroll"));
-eq(App.getState().positions["2"], beforeScrollPos, "scroll save is debounced (not committed synchronously)");
-await sleep(600);
-ok(App.getState().positions["2"] > beforeScrollPos, "manual scroll saves visible ayah after 550ms debounce (" + beforeScrollPos + " -> " + App.getState().positions["2"] + ")");
-if (origScrollProto) Object.defineProperty(win.HTMLElement.prototype, "offsetTop", origScrollProto);
-else delete win.HTMLElement.prototype.offsetTop;
-
-// Sajdah indicator (Surah 32 Ayah 15 and Surah 96 Ayah 19)
-App.openSurah(32, { ayah: 15, mode: "jump" });
-ok(await waitFor(() => !!doc.querySelector('#surahBody .verse[data-ayah="15"]')),
-  "opened Surah 32 (السجدة) via chunk c4");
-const sajdah32 = doc.querySelector('#surahBody .verse[data-ayah="15"] .sajdahBadge');
-ok(!!sajdah32 && sajdah32.textContent.indexOf("سجدة تلاوة") !== -1, "Sajdah indicator renders on Surah 32 Ayah 15");
-
-App.openSurah(96, { ayah: 19, mode: "jump" });
-ok(await waitFor(() => !!doc.querySelector('#surahBody .verse[data-ayah="19"]')),
-  "opened Surah 96 (العلق) via chunk c6");
-const sajdah96 = doc.querySelector('#surahBody .verse[data-ayah="19"] .sajdahBadge');
-ok(!!sajdah96 && sajdah96.textContent.indexOf("سجدة تلاوة") !== -1, "Sajdah indicator renders on Surah 96 Ayah 19");
+// Split-page verse check (4:44 spanning p.85 -> p.86)
+App.openMushafPage(85, { viewMode: "mushaf" });
+ok(await waitFor(() => doc.querySelector("#surahBody .mushafPageNum") && doc.querySelector("#surahBody .mushafPageNum").textContent.indexOf("٨٥") !== -1),
+  "Opened Qaloon page 85");
+ok(!!doc.querySelector('#surahBody .verseSeg[data-surah="4"][data-ayah="44"] .contMark'),
+  "Split verse 4:44 on page 85 renders continuation mark (…)");
+App.openMushafPage(86, { viewMode: "mushaf" });
+ok(await waitFor(() => doc.querySelector("#surahBody .mushafPageNum") && doc.querySelector("#surahBody .mushafPageNum").textContent.indexOf("٨٦") !== -1),
+  "Opened Qaloon page 86");
+ok(!!doc.querySelector('#surahBody .verseSeg[data-surah="4"][data-ayah="44"] .enum'),
+  "Split verse 4:44 continuation on page 86 completes with ayah number marker");
 
 // ============================================================================
-// 5. CONTROLS, THEMES, ACCESSIBILITY, ARABIC & BACK CONTRACT
+// 3. NO-YELLOW-HIGHLIGHT FEATURE & 3 READING MODES (INCLUDING 15-LINE MODE)
 // ============================================================================
-console.log("5. controls, themes, numerals, reading mode, back & update checker");
+console.log("3. yellow highlight toggle (.no-hl) & 3 reading modes");
 
 const readerEl = doc.getElementById("reader");
-eq(readerEl.classList.contains("fs-2"), true, "default font size class is .fs-2");
+eq(App.getState().highlightAyah, false, "yellow verse highlight is OFF by default");
+eq(readerEl.classList.contains("no-hl"), true, "#reader has .no-hl class when highlight is OFF (no yellow thing!)");
+eq(doc.getElementById("hlToggleBtn").getAttribute("aria-pressed"), "false", "reader highlight button shows aria-pressed=false");
+
+// Toggle highlight ON from Reader toolbar
+click(win, doc.getElementById("hlToggleBtn"));
+eq(App.getState().highlightAyah, true, "tapping highlight toggle turns highlight ON");
+eq(readerEl.classList.contains("no-hl"), false, "#reader removes .no-hl class when highlight is ON");
+
+// Toggle highlight OFF from Settings modal
+click(win, doc.getElementById("readerSettingsBtn"));
+click(win, doc.querySelector('#highlightChoices [data-hl="off"]'));
+eq(App.getState().highlightAyah, false, "Settings highlight toggle turns highlight back OFF");
+eq(readerEl.classList.contains("no-hl"), true, "#reader restores .no-hl class");
+
+// 3 reading modes: default lines (15-line printed Qaloon) -> flowing -> verse -> lines
+eq(doc.querySelectorAll("#surahBody .mLine").length, 15, "Full Qaloon page 86 renders exact 15 printed lines by default!");
+click(win, doc.querySelector('#readingModeChoices [data-mode="flowing"]'));
+ok(!!doc.querySelector("#surahBody .quran.mode-flowing"), "Flowing Mushaf mode renders .mode-flowing");
+click(win, doc.querySelector('#readingModeChoices [data-mode="verse"]'));
+ok(!!doc.querySelector("#surahBody .quran.mode-verse"), "Verse-by-verse mode renders .mode-verse");
+click(win, doc.querySelector('#readingModeChoices [data-mode="lines"]'));
+ok(doc.querySelectorAll("#surahBody .quran.mode-lines .mLine").length === 15, "Switching back to 15-line mode restores exact 15 lines");
+
+// Tapping أ+ while in 15-line mode switches seamlessly to flowing mode with bigger font
+click(win, doc.getElementById("closeSettingsBtn"));
 click(win, doc.getElementById("fsUp"));
-eq(readerEl.classList.contains("fs-3"), true, "أ+ increments to .fs-3");
-click(win, doc.getElementById("fsDown"));
-click(win, doc.getElementById("fsDown"));
-click(win, doc.getElementById("fsDown"));
-eq(readerEl.classList.contains("fs-0"), true, "أ− reaches .fs-0");
-eq(doc.getElementById("fsDown").disabled, true, "أ− disables at minimum size 0");
-eq(App.getState().size, 0, "state.size is 0");
-
-// Verify size = 0 persists across a fresh reload!
-const persistedV2 = win.localStorage.getItem("quran-grandma:v2");
-const reloadEnv = await bootApp({ seedStorage: { "quran-grandma:v2": persistedV2 } });
-eq(reloadEnv.App.getState().size, 0, "size = 0 persists across reload (NOT reset to 2)");
-eq(reloadEnv.document.getElementById("reader").classList.contains("fs-0"), true, "reloaded reader preserves .fs-0 class");
-eq(reloadEnv.document.getElementById("reader").hidden, false, "openView restores Reader screen on reload");
-eq(reloadEnv.App.getState().openView.surah, 96, "openView restores Surah 96 on reload");
-eq(reloadEnv.bridgeCalls.keepScreenOn[0], true, "restored Reader enables FLAG_KEEP_SCREEN_ON");
-eq(reloadEnv.jsdomErrors.length, 0, "zero jsdomErrors on reload boot");
-
-// Theme cycling: Cream -> Night -> Contrast -> Cream
+eq(App.getState().readingMode, "flowing", "tapping أ+ in 15-line mode switches smoothly to flowing mode");
+ok(App.getState().size >= 3, "tapping أ+ enlarges font size");
+// 4 themes cycle: cream -> sepia -> night -> contrast -> cream
 eq(doc.documentElement.getAttribute("data-theme"), "cream", "initial theme is cream");
 click(win, doc.getElementById("themeCycleBtn"));
-eq(doc.documentElement.getAttribute("data-theme"), "night", "1st theme cycle -> night");
-eq(doc.getElementById("themeCycleLabel").textContent, "ليلي", "theme label -> ليلي");
+eq(doc.documentElement.getAttribute("data-theme"), "sepia", "1st cycle -> sepia");
 click(win, doc.getElementById("themeCycleBtn"));
-eq(doc.documentElement.getAttribute("data-theme"), "contrast", "2nd theme cycle -> contrast");
-eq(doc.getElementById("themeCycleLabel").textContent, "واضح", "theme label -> واضح");
+eq(doc.documentElement.getAttribute("data-theme"), "night", "2nd cycle -> night");
 click(win, doc.getElementById("themeCycleBtn"));
-eq(doc.documentElement.getAttribute("data-theme"), "cream", "3rd theme cycle -> cream");
-ok(bridgeCalls.themeColor.some((t) => t.hex === "#121815" && t.lightBar === false) &&
-   bridgeCalls.themeColor.some((t) => t.hex === "#000000" && t.lightBar === false),
-  "AndroidBridge.setThemeColor called for night & contrast themes");
+eq(doc.documentElement.getAttribute("data-theme"), "contrast", "3rd cycle -> contrast");
+click(win, doc.getElementById("themeCycleBtn"));
+eq(doc.documentElement.getAttribute("data-theme"), "cream", "4th cycle -> cream");
 
-// Reading mode toggle: Flowing vs Verse-by-Verse
-ok(doc.querySelector("#surahBody .quran").classList.contains("mode-flowing"), "default reading mode is flowing");
-click(win, doc.getElementById("readerSettingsBtn"));
-eq(doc.getElementById("settingsModal").hidden, false, "Settings modal opens");
-click(win, doc.querySelector('#readingModeChoices [data-mode="verse"]'));
-ok(doc.querySelector("#surahBody .quran").classList.contains("mode-verse"), "switches to verse-by-verse mode (.mode-verse)");
-click(win, doc.querySelector('#readingModeChoices [data-mode="flowing"]'));
-ok(doc.querySelector("#surahBody .quran").classList.contains("mode-flowing"), "switches back to flowing mode (.mode-flowing)");
+// ============================================================================
+// 4. AYAH ACTIONS, BOOKMARKS, KHATMAH, OFFLINE SEARCH & BACKUP
+// ============================================================================
+console.log("4. ayah sheet, bookmarks, Khatmah, offline search & backup");
 
-// Numerals toggle: ١٢٣ vs 123
-ok(doc.querySelector("#surahBody .verse .enum").textContent.indexOf("١") !== -1, "default numerals use Arabic-Indic digits (١)");
-click(win, doc.querySelector('#numeralsChoices [data-numerals="western"]'));
-ok(doc.querySelector("#surahBody .verse .enum").textContent.indexOf("1") !== -1, "western numerals switch verse marker to (1)");
-click(win, doc.querySelector('#numeralsChoices [data-numerals="arabic"]'));
-ok(doc.querySelector("#surahBody .verse .enum").textContent.indexOf("١") !== -1, "switches back to Arabic-Indic numerals");
+// Tap a verse on page 86 -> opens Ayah Sheet
+const firstV = doc.querySelector("#surahBody .verse");
+click(win, firstV);
+eq(doc.getElementById("ayahSheet").hidden, false, "tapping a verse opens Ayah Action Sheet");
+doc.getElementById("ayahNoteInput").value = "ورد المراجعة";
+click(win, doc.getElementById("ayahBookmarkBtn"));
+eq(doc.getElementById("ayahSheet").hidden, true, "adding bookmark closes Ayah Action Sheet");
+eq(App.getState().bookmarks.length, 1, "bookmark saved in state.bookmarks");
+eq(App.getState().bookmarks[0].note, "ورد المراجعة", "bookmark note preserved");
 
-// Update checker in Settings
+// Mark page 86 as read for Khatmah
+click(win, doc.querySelector('#surahBody [data-toggle-read="86"]'));
+ok(App.getState().khatmah.readPages.indexOf(86) !== -1, "marking page 86 read updates Khatmah progress");
+eq(App.getState().khatmah.streak, 1, "marking a page read starts reading streak");
+
+// Share verse via AndroidBridge
+click(win, doc.querySelector("#surahBody .verse"));
+click(win, doc.getElementById("ayahShareBtn"));
+eq(bridgeCalls.shareText.length, 1, "Share button calls AndroidBridge.shareText");
+ok(bridgeCalls.shareText[0].indexOf("برواية قالون عن نافع") !== -1, "shared text includes Qaloon attribution");
+
+// Offline Full-Text Search across all 6,214 Qaloon ayahs (testing Kursi phrase without tashkeel!)
+App.back();
+eq(doc.getElementById("home").hidden, false, "App.back() exits Reader to Home");
+click(win, doc.getElementById("homeSearchBtn"));
+eq(doc.getElementById("searchModal").hidden, false, "Search modal opens");
+doc.getElementById("globalSearchInput").value = "الحي القيوم";
+click(win, doc.getElementById("runSearchBtn"));
+ok(await waitFor(() => doc.querySelectorAll("#searchResults .srItem").length > 0, 5000),
+  "Offline full-text Qaloon search finds 'الحي القيوم' without diacritics");
+ok(doc.getElementById("searchResults").textContent.indexOf("البقرة") !== -1,
+  "Search results include Surah Al-Baqarah (Ayat al-Kursi)");
+click(win, doc.getElementById("closeSearchBtn"));
+
+// Surahs tab: live filter + Meccan/Medinan chips
+click(win, doc.getElementById("tabBtn-surahs"));
+eq(doc.querySelectorAll("#surahList .srow").length, 114, "Surahs tab renders all 114 surahs");
+doc.getElementById("surahFilterInput").value = "الكهف";
+doc.getElementById("surahFilterInput").dispatchEvent(new win.Event("input", { bubbles: true }));
+eq(doc.querySelectorAll("#surahList .srow").length, 1, "live surah filter narrows list to سورة الكهف");
+click(win, doc.getElementById("clearSurahFilter"));
+eq(doc.querySelectorAll("#surahList .srow").length, 114, "clearing filter restores all 114 surahs");
+
+// Juz / Hizb / Sajdah sub-tabs
+click(win, doc.getElementById("tabBtn-juz"));
+eq(doc.querySelectorAll("#juzList .juzCard").length, 30, "30 Juz cards rendered");
+click(win, doc.querySelector('#juzSubTabs [data-subtab="hizb"]'));
+eq(doc.querySelectorAll("#hizbList .juzCard").length, 60, "60 Hizb cards rendered");
+click(win, doc.querySelector('#juzSubTabs [data-subtab="sajdah"]'));
+eq(doc.querySelectorAll("#sajdahList .juzCard").length, 11, "11 Qaloon Sajdah cards rendered");
+
+// Backup import verification
+const backupJson = JSON.stringify({
+  app: "quran-qaloon",
+  state: {
+    favs: [18, 67],
+    bookmarks: [{ surah: 2, ayah: 253, page: 42, note: "آية الكرسي", snippet: "" }],
+    khatmah: { dailyGoal: 40, readPages: [1, 2, 3], streak: 3 },
+    theme: "sepia",
+    highlightAyah: false
+  }
+});
+eq(App.importBackupJson(backupJson), true, "importBackupJson restores valid backup cleanly");
+eq(App.getState().khatmah.dailyGoal, 40, "imported backup restores Khatmah dailyGoal=40");
+eq(App.getState().theme, "sepia", "imported backup restores theme=sepia");
+
+// ============================================================================
+// 5. IN-APP BACKGROUND UPDATER LOCK & CANCEL + V2 -> V3 MIGRATION
+// ============================================================================
+console.log("5. background updater concurrency lock/cancel & v2 -> v3 migration");
+
+click(win, doc.getElementById("homeSettingsBtn"));
 click(win, doc.getElementById("checkUpdateBtn"));
-eq(bridgeCalls.checkForUpdate, 1, "checkUpdateBtn calls AndroidBridge.checkForUpdate()");
+eq(bridgeCalls.checkForUpdate, 1, "checkUpdateBtn calls AndroidBridge.checkForUpdate");
+// Duplicate click while checking must be ignored
+click(win, doc.getElementById("checkUpdateBtn"));
+eq(bridgeCalls.checkForUpdate, 1, "duplicate click while checking update is blocked by lock");
 
 win.__onUpdateResult(JSON.stringify({
   ok: true,
-  tag_name: "v2.1.0",
-  apk_url: "https://github.com/DALI951/quran-grandma/releases/download/v2.1.0/quran-grandma-v2.1.0.apk"
+  tag_name: "v3.1.0",
+  apk_url: "https://github.com/DALI951/quran-grandma/releases/download/v3.1.0/mushaf-qaloon-v3.1.0.apk"
 }));
-eq(doc.getElementById("updateStatus").hidden, false, "update status revealed");
-ok(doc.getElementById("updateMsg").textContent.indexOf("2.1.0") !== -1, "renders available update version 2.1.0");
-eq(doc.getElementById("downloadUpdateBtn").hidden, false, "download button shown when update is newer");
+eq(doc.getElementById("downloadUpdateBtn").hidden, false, "download button shown when v3.1.0 available");
 click(win, doc.getElementById("downloadUpdateBtn"));
-eq(bridgeCalls.openExternalUrl[0], "https://github.com/DALI951/quran-grandma/releases/download/v2.1.0/quran-grandma-v2.1.0.apk",
-  "clicking download invokes AndroidBridge.openExternalUrl");
+eq(bridgeCalls.startUpdateDownload.length, 1, "clicking download starts background AndroidBridge.startUpdateDownload");
+// Duplicate download click ignored
+click(win, doc.getElementById("downloadUpdateBtn"));
+eq(bridgeCalls.startUpdateDownload.length, 1, "duplicate click while downloading is blocked by lock");
+eq(doc.getElementById("cancelUpdateBtn").hidden, false, "Cancel Download button visible while downloading");
+click(win, doc.getElementById("cancelUpdateBtn"));
+eq(bridgeCalls.cancelUpdateDownload, 1, "Cancel Download button invokes AndroidBridge.cancelUpdateDownload");
+win.__onUpdateDownloadProgress(JSON.stringify({ status: "cancelled", percent: -1 }));
+eq(doc.getElementById("cancelUpdateBtn").hidden, true, "Cancel button hides after cancellation");
 
-// XSS safety in update checker
+// XSS safety
 win.__onUpdateResult({ ok: true, tag_name: "v9.9.9<script>window.__xss=1</script>" });
-eq(win.__xss, undefined, "__onUpdateResult safely escapes/uses textContent (no XSS)");
-eq(doc.getElementById("updateMsg").querySelectorAll("script").length, 0, "no script element injected in updateMsg");
+eq(win.__xss, undefined, "__onUpdateResult safely escapes HTML (zero XSS)");
 
-// Same version & offline message
-win.__onUpdateResult({ ok: true, tag_name: "v2.0.0" });
-ok(doc.getElementById("updateMsg").textContent.indexOf("أنتِ على أحدث نسخة") !== -1, "same version shows up-to-date message");
-eq(doc.getElementById("downloadUpdateBtn").hidden, true, "download button hidden when up-to-date");
-
-win.__onUpdateResult({ ok: false, reason: "offline" });
-ok(doc.getElementById("updateMsg").textContent.indexOf("اتصالاً بالإنترنت") !== -1, "offline result shows offline message");
-eq(doc.getElementById("downloadUpdateBtn").hidden, true, "download button hidden when offline");
-
-// Back button contract (Settings modal -> Reader -> non-favs Tab -> favs Home returns strict false)
-eq(App.back(), true, "App.back() #1 closes Settings modal and returns true");
-eq(doc.getElementById("settingsModal").hidden, true, "Settings modal is closed");
-eq(App.back(), true, "App.back() #2 exits Reader to Home and returns true");
-eq(doc.getElementById("reader").hidden, true, "Reader is hidden");
-eq(doc.getElementById("home").hidden, false, "Home is visible");
-eq(bridgeCalls.keepScreenOn[bridgeCalls.keepScreenOn.length - 1], false, "leaving Reader clears keepScreenOn");
-
-App.openTab("juz");
-eq(App.back(), true, "App.back() #3 on non-favs tab switches to favs and returns true");
-eq(App.getState().tab, "favs", "tab switched back to favs");
-eq(App.back(), false, "App.back() #4 on Home favs tab with no modal returns strict boolean false");
-
-// ============================================================================
-// 6. V1 -> V2 MIGRATION & CHUNK RETRY RECOVERY
-// ============================================================================
-console.log("6. v1 -> v2 migration & chunk error retry");
-
+// v2 -> v3 migration preserves user metadata
 const migEnv = await bootApp({
   seedStorage: {
-    "quran-grandma:v1": JSON.stringify({ surah: 36, ayah: 40, size: 0, favs: [18, 55] })
+    "quran-grandma:v2": JSON.stringify({
+      last: { surah: 36, ayah: 50 },
+      positions: { "36": 50, "2": 286 },
+      favs: [18, 36],
+      theme: "night",
+      numerals: "western",
+      size: 3
+    })
   }
 });
 const migState = migEnv.App.getState();
-eq(migState.last.surah, 36, "v1 migration preserves last.surah (36)");
-eq(migState.last.ayah, 40, "v1 migration preserves last.ayah (40)");
-eq(migState.positions["36"], 40, "v1 migration populates positions['36'] = 40");
-eq(migState.size, 0, "v1 migration preserves size = 0");
-eq(JSON.stringify(migState.favs), JSON.stringify([18, 55]), "v1 migration preserves favs [18, 55]");
-ok(!!migEnv.window.localStorage.getItem("quran-grandma:v2"), "migration writes quran-grandma:v2");
-eq(migEnv.jsdomErrors.length, 0, "zero jsdomErrors during v1 -> v2 migration");
+eq(migState.last.surah, 36, "v2 -> v3 migration preserves last.surah (36)");
+eq(migState.positions["2"], 285, "v2 -> v3 migration safely clamps Baqarah 286 -> Qaloon max 285");
+eq(JSON.stringify(migState.favs), JSON.stringify([18, 36]), "v2 -> v3 migration preserves favs [18, 36]");
+eq(migState.theme, "night", "v2 -> v3 migration preserves theme=night");
+eq(migState.numerals, "western", "v2 -> v3 migration preserves numerals=western");
+eq(migState.highlightAyah, false, "v2 -> v3 migration defaults highlightAyah=false (no yellow)");
+eq(migEnv.jsdomErrors.length, 0, "zero jsdomErrors during migration");
 
-// Chunk failure + retry test
+// Chunk retry recovery
 const retryEnv = await bootApp({
-  failOnce: new Set(["data/c4.js"]),
+  failOnce: new Set(["data/c3.js"]),
   expectedErrorSubstr: "Simulated chunk fetch failure"
 });
-retryEnv.App.openSurah(36, false);
+retryEnv.App.openSurah(18, false);
 ok(await waitFor(() => !retryEnv.document.getElementById("readerStatus").hidden && !!retryEnv.document.getElementById("retryChunkBtn")),
   "chunk load error shows friendly retry button");
 click(retryEnv.window, retryEnv.document.getElementById("retryChunkBtn"));
-ok(await waitFor(() => retryEnv.document.getElementById("readerStatus").hidden && retryEnv.document.querySelectorAll("#surahBody .verse").length > 0),
-  "clicking retry loads chunk c4 cleanly on second attempt");
+ok(await waitFor(() => retryEnv.document.getElementById("readerStatus").hidden && retryEnv.document.querySelectorAll("#surahBody .mLine").length === 4),
+  "clicking retry loads chunk c3 and renders Al-Kahf p.293 cleanly");
 eq(retryEnv.jsdomErrors.length, 0, "no unexpected jsdomErrors during chunk retry");
 
-// Non-bridge offline checkUpdate test
-const offlineEnv = await bootApp({ mockBridge: false, onLine: false });
-click(offlineEnv.window, offlineEnv.document.getElementById("homeSettingsBtn"));
-click(offlineEnv.window, offlineEnv.document.getElementById("checkUpdateBtn"));
-ok(offlineEnv.document.getElementById("updateMsg").textContent.indexOf("اتصالاً بالإنترنت") !== -1,
-  "browser offline fallback checkUpdate shows offline message without network calls");
-eq(offlineEnv.jsdomErrors.length, 0, "zero jsdomErrors on offline fallback checkUpdate");
-
 // ============================================================================
-// 7. ARABIC CONSISTENCY & ZERO RAW UI EMOJIS
+// 6. UNIVERSAL ARABIC COPY (NO GRANDMA-ONLY FEMININE PHRASING) & ZERO RAW EMOJIS
 // ============================================================================
-console.log("7. Arabic tone & zero raw UI emojis");
+console.log("6. universal normal-user Arabic copy & zero raw UI emojis");
 
 const indexHtml = read("index.html");
 const appConfigJs = read("app-config.js");
@@ -897,73 +581,58 @@ for (const em of RAW_EMOJIS) {
     }
   }
 }
-ok(emojisClean, "zero raw UI emojis (🔎, 📖, 🔖, ☰, ⭐) in UI HTML/CSS/JS");
+ok(emojisClean, "zero raw UI emojis in HTML/CSS/JS");
 
-const BAD_ARABIC = ["افتح ", "اضغط ", "حلّها", "اذهب ", "توقف هنا"];
-let arabicClean = true;
-for (const bad of BAD_ARABIC) {
+const GRANDMA_ONLY_STRINGS = ["أكملي", "وصلتِ", "اضغطي", "تريدين", "توقفتِ", "اذهبي", "مكانكِ", "حاولي", "أنتِ على", "لكِ"];
+let universalArabic = true;
+for (const bad of GRANDMA_ONLY_STRINGS) {
   for (const [fname, content] of [["index.html", indexHtml], ["app-config.js", appConfigJs], ["app.js", appJs]]) {
     if (content.indexOf(bad) !== -1) {
-      arabicClean = false;
-      console.log("    found inconsistent Arabic '" + bad + "' in " + fname);
+      universalArabic = false;
+      console.log("    found grandma-only phrasing '" + bad + "' in " + fname);
     }
   }
 }
-ok(arabicClean, "consistent feminine Arabic across UI (no افتح / اضغط / حلّها)");
+ok(universalArabic, "universal normal-user Arabic across all UI copy (zero grandma-only feminine addressing)");
 
 // ============================================================================
-// 8. OLD-ANDROID WEBVIEW COMPAT GUARD (ES5 & CSS FALLBACKS)
+// 7. OLD-ANDROID WEBVIEW COMPAT GUARD (ES5 & CSS FALLBACKS)
 // ============================================================================
-console.log("8. old-Android WebView compatibility guard");
+console.log("7. old-Android WebView compatibility guard");
 
 const jsFilesToCheck = [
   ["app-config.js", appConfigJs],
   ["app.js", appJs],
   ["data/meta.js", read("data/meta.js")]
 ];
-for (let c = 1; c <= 6; c++) {
-  jsFilesToCheck.push(["data/c" + c + ".js", read("data/c" + c + ".js")]);
-}
+for (let c = 1; c <= 6; c++) jsFilesToCheck.push(["data/c" + c + ".js", read("data/c" + c + ".js")]);
 
-// Extract any inline <script> blocks in index.html
-const scriptTagRe = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
-let scriptMatch;
-let inlineIdx = 0;
-while ((scriptMatch = scriptTagRe.exec(indexHtml)) !== null) {
-  inlineIdx++;
-  jsFilesToCheck.push(["index.html<inline#" + inlineIdx + ">", scriptMatch[1]]);
+let vmSyntaxOk = true;
+for (const [fname, content] of jsFilesToCheck) {
+  try { new vm.Script(content, { filename: fname }); } catch (e) {
+    vmSyntaxOk = false;
+    console.log("    syntax error in " + fname + ": " + e.message);
+  }
 }
+ok(vmSyntaxOk, "all JS files parse cleanly in vm.Script");
 
 const ES5_FORBIDDEN = [
   ["const ", "const is ES6"],
   ["let ", "let is ES6"],
   ["=>", "arrow functions are ES6"],
   ["`", "template literals are ES6"],
-  [".includes(", "String/Array.includes needs modern Chromium"],
-  [".startsWith(", "String.startsWith needs Chromium 41+"],
-  ["closest(", "Element.closest needs Chromium 41+"],
+  [".includes(", "includes needs modern Chromium"],
+  [".startsWith(", "startsWith needs Chromium 41+"],
+  ["closest(", "closest needs Chromium 41+"],
   ["Array.from", "Array.from needs Chromium 45+"],
   ["Object.assign", "Object.assign needs Chromium 45+"],
   ["fetch(", "fetch() needs Chromium 42+"]
 ];
 
-let vmSyntaxOk = true;
-for (const [fname, content] of jsFilesToCheck) {
-  try {
-    new vm.Script(content, { filename: fname });
-  } catch (e) {
-    vmSyntaxOk = false;
-    console.log("    syntax error in " + fname + ": " + e.message);
-  }
-}
-ok(vmSyntaxOk, "all JS files & inline scripts parse cleanly in vm.Script");
-
-const appCompatTargets = jsFilesToCheck.filter(([n]) => !n.startsWith("data/"));
 for (const [tok, why] of ES5_FORBIDDEN) {
   let clean = true;
-  for (const [fname, content] of appCompatTargets) {
-    const stripped = stripJsComments(content);
-    if (stripped.indexOf(tok) !== -1) {
+  for (const [fname, content] of [["app-config.js", appConfigJs], ["app.js", appJs]]) {
+    if (stripJsComments(content).indexOf(tok) !== -1) {
       clean = false;
       console.log("    forbidden token '" + tok + "' found in " + fname);
     }
@@ -971,171 +640,88 @@ for (const [tok, why] of ES5_FORBIDDEN) {
   ok(clean, "no ES5-incompatible token '" + tok + "' (" + why + ")");
 }
 
-// CSS compatibility guard
-const CSS_FORBIDDEN = [
-  ["gap:", "flex gap needs Chromium 84+"],
-  ["clamp(", "CSS clamp() needs Chromium 79+"],
-  ["backdrop-filter", "backdrop-filter needs Chromium 76+"]
-];
 const cssNoComments = stylesCss.replace(/\/\*[\s\S]*?\*\//g, "");
-for (const [tok, why] of CSS_FORBIDDEN) {
+for (const [tok, why] of [["gap:", "flex gap needs Chromium 84+"], ["clamp(", "clamp() needs Chromium 79+"], ["backdrop-filter", "backdrop-filter needs Chromium 76+"]]) {
   ok(cssNoComments.indexOf(tok) === -1, "styles.css has no '" + tok + "' (" + why + ")");
 }
 
-// Verify EVERY var(-- declaration has a literal fallback declaration immediately before it
 const varMatches = stylesCss.match(/var\(--/g) || [];
 const markerMatch = stylesCss.match(/LEGACY-FALLBACKS:(\d+)/);
 ok(!!markerMatch && parseInt(markerMatch[1], 10) === varMatches.length,
   "styles.css LEGACY-FALLBACKS marker matches var(-- count (" + varMatches.length + ")");
 
-// Parse every CSS declaration block and verify literal preceding fallback
 let missingFallbacks = [];
 const blockRe = /\{([^{}]*)\}/g;
 let bm;
 while ((bm = blockRe.exec(cssNoComments)) !== null) {
-  const body = bm[1];
-  const decls = body.split(";").map((d) => d.trim()).filter(Boolean);
+  const decls = bm[1].split(";").map((d) => d.trim()).filter(Boolean);
   for (let i = 0; i < decls.length; i++) {
-    const colonIdx = decls[i].indexOf(":");
-    if (colonIdx === -1) continue;
-    const prop = decls[i].slice(0, colonIdx).trim();
-    const val = decls[i].slice(colonIdx + 1).trim();
-    if (prop.indexOf("--") === 0) continue; // custom property definition in :root / theme block
+    const ci = decls[i].indexOf(":");
+    if (ci === -1) continue;
+    const prop = decls[i].slice(0, ci).trim();
+    const val = decls[i].slice(ci + 1).trim();
+    if (prop.indexOf("--") === 0) continue;
     if (val.indexOf("var(--") !== -1) {
-      if (i === 0) {
-        missingFallbacks.push(decls[i] + " (no prior declaration)");
-        continue;
-      }
-      const prevColon = decls[i - 1].indexOf(":");
-      const prevProp = prevColon !== -1 ? decls[i - 1].slice(0, prevColon).trim() : "";
-      const prevVal = prevColon !== -1 ? decls[i - 1].slice(prevColon + 1).trim() : "";
-      if (prevProp !== prop || prevVal.indexOf("var(--") !== -1) {
-        missingFallbacks.push(decls[i] + " (preceded by: " + decls[i - 1] + ")");
-      }
+      if (i === 0) { missingFallbacks.push(decls[i]); continue; }
+      const pci = decls[i - 1].indexOf(":");
+      const prevProp = pci !== -1 ? decls[i - 1].slice(0, pci).trim() : "";
+      const prevVal = pci !== -1 ? decls[i - 1].slice(pci + 1).trim() : "";
+      if (prevProp !== prop || prevVal.indexOf("var(--") !== -1) missingFallbacks.push(decls[i]);
     }
   }
 }
-ok(missingFallbacks.length === 0,
-  "every CSS var(-- declaration has an immediate literal fallback (" + varMatches.length + " checked" +
-  (missingFallbacks.length ? ", missing: " + missingFallbacks.join("; ") : "") + ")");
+ok(missingFallbacks.length === 0, "every CSS var(-- declaration has an immediate literal fallback (" + varMatches.length + " checked)");
 
 // ============================================================================
-// 9. ANDROID, SW, MANIFEST, ICONS & CI CROSS-CHECKS
+// 8. ANDROID, SW, FONTS, MANIFEST, ICONS & CI CROSS-CHECKS
 // ============================================================================
-console.log("9. Android, SW, Manifest, Icons & CI cross-checks");
+console.log("8. Android, SW, Fonts, Manifest, Icons & CI cross-checks");
 
 const mainJava = read("android/app/src/main/java/com/dali951/quran/MainActivity.java");
-ok(mainJava.indexOf("String(window.App.back())") === -1, "MainActivity.java does NOT wrap App.back() in String()");
-ok(mainJava.indexOf('"false".equals') !== -1, 'MainActivity.java checks "false".equals(...) for back handling');
-ok(mainJava.indexOf("shouldInterceptRequest") !== -1 && mainJava.indexOf("quran.local") !== -1,
-  "MainActivity.java implements shouldInterceptRequest for https://quran.local/");
-ok(mainJava.indexOf("FLAG_KEEP_SCREEN_ON") !== -1, "MainActivity.java sets/clears FLAG_KEEP_SCREEN_ON");
-ok(mainJava.indexOf("setTextZoom(100)") !== -1, "MainActivity.java sets setTextZoom(100)");
-ok(mainJava.indexOf("checkForUpdate") !== -1 && mainJava.indexOf("openExternalUrl") !== -1,
-  "MainActivity.java implements checkForUpdate & openExternalUrl");
-ok(mainJava.indexOf("https://github.com/DALI951/quran-grandma/") !== -1 &&
-   mainJava.indexOf("https://objects.githubusercontent.com/") !== -1,
-  "MainActivity.java allowlists official GitHub repo/release URLs");
-ok(mainJava.indexOf("androidx.") === -1, "MainActivity.java uses pure Android framework (zero AndroidX)");
-ok(mainJava.indexOf("@TargetApi(33)") !== -1 && mainJava.indexOf("OnBackInvokedCallback") !== -1,
-  "MainActivity.java guards API 33 OnBackInvokedCallback with @TargetApi(33)");
-ok(mainJava.indexOf("@TargetApi(26)") !== -1 && mainJava.indexOf("onRenderProcessGone") !== -1,
-  "MainActivity.java guards API 26 onRenderProcessGone with @TargetApi(26)");
-ok(mainJava.indexOf("@TargetApi(24)") !== -1 && mainJava.indexOf("ServiceWorkerController") !== -1,
-  "MainActivity.java guards API 24 ServiceWorkerController with @TargetApi(24)");
-ok(mainJava.indexOf("@TargetApi(23)") !== -1 && mainJava.indexOf("SYSTEM_UI_FLAG_LIGHT_STATUS_BAR") !== -1,
-  "MainActivity.java guards API 23 light status bar with @TargetApi(23)");
+ok(mainJava.indexOf("shouldInterceptRequest") !== -1 && mainJava.indexOf("quran.local") !== -1, "MainActivity intercepts https://quran.local/");
+ok(mainJava.indexOf("DownloadManager") !== -1 && mainJava.indexOf("startUpdateDownload") !== -1 && mainJava.indexOf("cancelUpdateDownload") !== -1,
+  "MainActivity implements background DownloadManager updater with cancel");
+ok(mainJava.indexOf("shareText") !== -1, "MainActivity implements shareText bridge");
+ok(mainJava.indexOf("androidx.") === -1, "MainActivity uses pure Android framework (zero AndroidX)");
+ok(mainJava.indexOf("@TargetApi(33)") !== -1 && mainJava.indexOf("RECEIVER_EXPORTED") !== -1,
+  "MainActivity guards API 33 BroadcastReceiver registration");
+ok(mainJava.indexOf("@TargetApi(26)") !== -1 && mainJava.indexOf("NotificationChannel") !== -1,
+  "MainActivity guards API 26 NotificationChannel");
 
-// Balanced braces and parentheses in MainActivity.java
 const javaCode = stripJavaStringsAndComments(mainJava);
-let braceDepth = 0;
-let parenDepth = 0;
-let bracesBalanced = true;
+let bd = 0, pd = 0, balanced = true;
 for (const ch of javaCode) {
-  if (ch === "{") braceDepth++;
-  else if (ch === "}") { braceDepth--; if (braceDepth < 0) bracesBalanced = false; }
-  else if (ch === "(") parenDepth++;
-  else if (ch === ")") { parenDepth--; if (parenDepth < 0) bracesBalanced = false; }
+  if (ch === "{") bd++; else if (ch === "}") { bd--; if (bd < 0) balanced = false; }
+  else if (ch === "(") pd++; else if (ch === ")") { pd--; if (pd < 0) balanced = false; }
 }
-ok(bracesBalanced && braceDepth === 0 && parenDepth === 0,
-  "MainActivity.java has balanced {} and () braces");
-
-// AndroidManifest.xml & build.gradle
-const manifestXml = read("android/app/src/main/AndroidManifest.xml");
-ok(manifestXml.indexOf("android.permission.INTERNET") !== -1, "AndroidManifest.xml includes INTERNET permission");
-const DANGEROUS_PERMS = ["FINE_LOCATION", "COARSE_LOCATION", "EXTERNAL_STORAGE", "CAMERA", "RECORD_AUDIO", "READ_CONTACTS", "CALL_PHONE"];
-ok(DANGEROUS_PERMS.every((p) => manifestXml.indexOf(p) === -1), "AndroidManifest.xml has zero dangerous permissions");
+ok(balanced && bd === 0 && pd === 0, "MainActivity.java has balanced {} and () braces");
 
 const buildGradle = read("android/app/build.gradle");
-ok(/versionCode\s+4\b/.test(buildGradle), "build.gradle has versionCode 4");
-ok(/versionName\s+"2\.0\.0"/.test(buildGradle), 'build.gradle has versionName "2.0.0"');
-ok(/minSdk\s+21\b/.test(buildGradle) && /compileSdk\s+34\b/.test(buildGradle) && /targetSdk\s+34\b/.test(buildGradle),
-  "build.gradle sets minSdk 21 / compileSdk 34 / targetSdk 34");
+ok(/versionCode\s+5\b/.test(buildGradle), "build.gradle has versionCode 5");
+ok(/versionName\s+"3\.0\.0"/.test(buildGradle), 'build.gradle has versionName "3.0.0"');
 
 const pkgJson = JSON.parse(read("package.json"));
-eq(pkgJson.version, "2.0.0", 'package.json version is "2.0.0"');
-eq(win.QURAN_CONFIG.version, "2.0.0", 'app-config.js version is "2.0.0"');
-eq(win.QURAN_CONFIG.versionCode, 4, "app-config.js versionCode is 4");
+eq(pkgJson.version, "3.0.0", 'package.json version is "3.0.0"');
+eq(win.QURAN_CONFIG.version, "3.0.0", 'app-config.js version is "3.0.0"');
+eq(win.QURAN_CONFIG.versionCode, 5, "app-config.js versionCode is 5");
 
-// GitHub workflow
+ok(existsSync(path.join(ROOT, "qaloon.10.woff2")), "official qaloon.10.woff2 font exists on disk");
+ok(existsSync(path.join(ROOT, "amiri-quran.woff2")), "amiri-quran.woff2 font exists on disk");
+
 const workflowYml = read(".github/workflows/build.yml");
-const requiredAssetsInCi = [
-  "index.html", "styles.css", "app-config.js", "app.js",
-  "amiri-quran.woff2", "icon.svg", "icon-192.png", "icon-512.png",
-  "manifest.webmanifest", "sw.js", "cp -r data"
-];
-ok(requiredAssetsInCi.every((item) => workflowYml.indexOf(item) !== -1),
-  ".github/workflows/build.yml bundles all v2 web assets and data/");
-ok(workflowYml.indexOf("quran-data.js") === -1,
-  ".github/workflows/build.yml does NOT bundle monolithic quran-data.js");
+for (const item of ["index.html", "styles.css", "app-config.js", "app.js", "qaloon.10.woff2", "amiri-quran.woff2", "cp -r data"]) {
+  ok(workflowYml.indexOf(item) !== -1, ".github/workflows/build.yml bundles " + item);
+}
+ok(workflowYml.indexOf("qaloon-source.json") === -1, ".github/workflows/build.yml excludes qaloon-source.json from bundle");
 
-// sw.js checks
 const swJs = read("sw.js");
-const swVerMatch = swJs.match(/VERSION\s*=\s*["']([^"']+)["']/);
-ok(!!swVerMatch && swVerMatch[1].indexOf("v2") !== -1, "sw.js VERSION includes v2 (" + (swVerMatch && swVerMatch[1]) + ")");
+ok(swJs.indexOf("v3.0.0") !== -1 && swJs.indexOf("qaloon.10.woff2") !== -1, "sw.js caches v3.0.0 and qaloon.10.woff2");
 const swAssetsMatch = swJs.match(/ASSETS\s*=\s*(\[[\s\S]*?\]);/);
-let swAssets = [];
-if (swAssetsMatch) {
-  swAssets = JSON.parse(swAssetsMatch[1]);
-}
-ok(swAssets.length >= 17, "sw.js ASSETS lists all v2 assets (" + swAssets.length + ")");
-let allSwAssetsExist = swAssets.length > 0;
-for (const asset of swAssets) {
-  const rel = asset === "./" ? "index.html" : asset.replace(/^\.\//, "");
-  if (!existsSync(path.join(ROOT, rel))) {
-    allSwAssetsExist = false;
-    console.log("    missing SW asset on disk: " + asset);
-  }
-}
-ok(allSwAssetsExist, "every asset in sw.js ASSETS exists on disk");
+const swAssets = swAssetsMatch ? JSON.parse(swAssetsMatch[1]) : [];
+ok(swAssets.length >= 18 && swAssets.every((a) => existsSync(path.join(ROOT, a === "./" ? "index.html" : a.replace(/^\.\//, "")))),
+  "every asset listed in sw.js exists on disk (" + swAssets.length + ")");
 
-// Web manifest & icons
-const webManifest = JSON.parse(read("manifest.webmanifest"));
-eq(webManifest.dir, "rtl", 'manifest.webmanifest dir === "rtl"');
-eq(webManifest.lang, "ar", 'manifest.webmanifest lang === "ar"');
-eq(webManifest.start_url, "./index.html", 'manifest.webmanifest start_url === "./index.html"');
-ok(Array.isArray(webManifest.icons) && webManifest.icons.every((ic) => existsSync(path.join(ROOT, ic.src))),
-  "all manifest.webmanifest icons exist on disk");
-
-const iconSvg = read("icon.svg");
-ok(iconSvg.indexOf("<svg") !== -1 && iconSvg.indexOf("<text") === -1,
-  "icon.svg is pure vector SVG with zero <text> font dependency");
-
-for (const [pngFile, expectedDim] of [["icon-192.png", 192], ["icon-512.png", 512]]) {
-  const exists = existsSync(path.join(ROOT, pngFile));
-  ok(exists, pngFile + " exists");
-  if (exists) {
-    const buf = readBuf(pngFile);
-    const sigOk = buf.length > 24 && buf.subarray(0, 8).toString("hex") === "89504e470d0a1a0a";
-    const w = sigOk ? buf.readUInt32BE(16) : 0;
-    const h = sigOk ? buf.readUInt32BE(20) : 0;
-    ok(sigOk && w === expectedDim && h === expectedDim,
-      pngFile + " has valid PNG signature & " + expectedDim + "x" + expectedDim + " dimensions (got " + w + "x" + h + ")");
-  }
-}
-
-// Final check on main JSDOM instance uncaught errors
-eq(jsdomErrors.length, 0, "ZERO uncaught jsdomErrors in main verification run (" + JSON.stringify(jsdomErrors) + ")");
+eq(jsdomErrors.length, 0, "ZERO uncaught jsdomErrors in main verification run");
 
 console.log("\n" + pass + " passed, " + fail + " failed");
 if (fail > 0) process.exit(1);

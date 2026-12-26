@@ -243,7 +243,7 @@
     },
     size: DEFAULT_SIZE,
     theme: "cream",
-    readingMode: "flowing",
+    readingMode: "lines",
     highlightAyah: false,
     numerals: "arabic",
     uiScale: "normal",
@@ -1362,8 +1362,8 @@
       var lines = block.querySelectorAll(".mLine");
       if (!lines.length) continue;
 
-      // Start at a proportional probe size and scale down smoothly so every line fits on 1 line
-      var probe = Math.min(34, Math.max(14, Math.floor(availW / 17)));
+      // Start at a generous probe size (so opening pages 1-2 look rich) and scale down cleanly to fit every line on 1 row
+      var probe = Math.min(34, Math.max(15, Math.floor(availW / 14)));
       block.style.fontSize = probe + "px";
 
       var maxScroll = 0;
@@ -1452,8 +1452,8 @@
     // Explicit honest indicator ONLY when picking a surah and this page is a partial Mushaf page!
     if (isPartialSurahPage) {
       html += '<div class="partialNotice">' +
-        '<span>صفحة ' + fmtNum(curPageNum) + " · جزء من الصفحة (الأسطر " + fmtNum(minLine) + " – " + fmtNum(maxLine) + " من " + fmtNum(15) + ")</span>" +
-        '<button type="button" class="partialFullBtn" data-show-full-page="' + curPageNum + '">عرض الصفحة ' + fmtNum(curPageNum) + " كاملة</button>" +
+        '<span>جزء من صفحة ' + fmtNum(curPageNum) + " · الأسطر " + fmtNum(minLine) + "–" + fmtNum(maxLine) + "</span>" +
+        '<button type="button" class="partialFullBtn" data-show-full-page="' + curPageNum + '">عرض الصفحة كاملة</button>' +
         "</div>";
     }
 
@@ -2253,9 +2253,8 @@
       setClass(reader, "fs-" + i, i === clamped);
     }
     try { document.documentElement.style.setProperty("--qfs", FONT_SIZES[clamped] + "px"); } catch (e) {}
-    var disableManual = state.readingMode === "lines";
-    if (fsDown) fsDown.disabled = disableManual || clamped <= 0;
-    if (fsUp) fsUp.disabled = disableManual || clamped >= FONT_SIZES.length - 1;
+    if (fsDown) fsDown.disabled = state.readingMode !== "lines" && clamped <= 0;
+    if (fsUp) fsUp.disabled = state.readingMode !== "lines" && clamped >= FONT_SIZES.length - 1;
     saveState();
     if (!reader.hidden) setTimeout(measureTops, 60);
   }
@@ -2994,8 +2993,24 @@
   });
 
   // Reader Bottom Bar & Audio Bar
-  fsDown.addEventListener("click", function () { setSize(state.size - 1); });
-  fsUp.addEventListener("click", function () { setSize(state.size + 1); });
+  fsDown.addEventListener("click", function () {
+    if (state.readingMode === "lines") {
+      setReadingMode("flowing");
+      setSize(Math.max(0, state.size - 1));
+      showToast("تم التبديل للخط المرن لتغيير الحجم (يمكنك العودة لـ ١٥ سطراً من الإعدادات)");
+      return;
+    }
+    setSize(state.size - 1);
+  });
+  fsUp.addEventListener("click", function () {
+    if (state.readingMode === "lines") {
+      setReadingMode("flowing");
+      setSize(Math.min(FONT_SIZES.length - 1, Math.max(state.size, 3)));
+      showToast("تم التبديل للخط المرن لتكبير الحجم (يمكنك العودة لـ ١٥ سطراً من الإعدادات)");
+      return;
+    }
+    setSize(state.size + 1);
+  });
   hlToggleBtn.addEventListener("click", function () {
     setHighlightAyah(!state.highlightAyah);
     showToast(state.highlightAyah ? "تم تشغيل تظليل الآية" : "تم إيقاف التظليل الأصفر (قراءة صافية)");

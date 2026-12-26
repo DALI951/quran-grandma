@@ -168,8 +168,8 @@ button:focus-visible, input:focus-visible{
   font-family:"Amiri Quran", "Noto Naskh Arabic", "Droid Arabic Naskh", "Segoe UI", Tahoma, serif;
   font-size:26px;
   font-weight:400;
-  margin:0;
-  line-height:1.3;
+  margin:0 0 2px;
+  line-height:1.5;
   color:#063b29; color:var(--acc-ink);
 }
 .homeSub{
@@ -465,7 +465,7 @@ button:focus-visible, input:focus-visible{
   font-family:"Amiri Quran", "Noto Naskh Arabic", "Droid Arabic Naskh", "Segoe UI", Tahoma, serif;
   font-size:22px;
   font-weight:400;
-  line-height:1.35;
+  line-height:1.55;
   color:#1d1610; color:var(--ink);
 }
 .favCardStar{color:#b88b14; color:var(--gold-bd); flex-shrink:0; margin-right:4px}
@@ -525,7 +525,7 @@ button:focus-visible, input:focus-visible{
   font-family:"Amiri Quran", "Noto Naskh Arabic", "Droid Arabic Naskh", "Segoe UI", Tahoma, serif;
   font-size:21px;
   font-weight:400;
-  line-height:1.35;
+  line-height:1.55;
 }
 .specialSub{
   display:block;
@@ -774,7 +774,7 @@ button:focus-visible, input:focus-visible{
   font-family:"Amiri Quran", "Noto Naskh Arabic", "Droid Arabic Naskh", "Segoe UI", Tahoma, serif;
   font-size:21px;
   font-weight:400;
-  line-height:1.35;
+  line-height:1.55;
   color:#1d1610; color:var(--ink);
   margin-left:8px;
 }
@@ -1150,9 +1150,10 @@ button:focus-visible, input:focus-visible{
 .readerTitle{
   display:block;
   font-family:"Amiri Quran", "Noto Naskh Arabic", "Droid Arabic Naskh", "Segoe UI", Tahoma, serif;
-  font-size:22px;
+  font-size:21px;
   font-weight:400;
-  line-height:1.25;
+  line-height:1.55;
+  padding-bottom:2px;
   white-space:nowrap;
   overflow:hidden;
   text-overflow:ellipsis;
@@ -1366,8 +1367,8 @@ button:focus-visible, input:focus-visible{
   align-items:center;
   -webkit-justify-content:space-between;
   justify-content:space-between;
-  margin:10px 0 8px;
-  padding:7px 14px;
+  margin:8px 0 8px;
+  padding:5px 14px 8px;
   border-radius:11px;
   background:#deeee7; background:var(--acc-soft);
   border:1px solid #b88b14; border:1px solid var(--gold-bd);
@@ -1376,9 +1377,9 @@ button:focus-visible, input:focus-visible{
 .surahBanner:first-child{margin-top:2px}
 .surahBannerName{
   font-family:"Amiri Quran", "Noto Naskh Arabic", "Droid Arabic Naskh", "Segoe UI", Tahoma, serif;
-  font-size:23px;
+  font-size:22px;
   font-weight:400;
-  line-height:1.35;
+  line-height:1.55;
   color:#063b29; color:var(--acc-ink);
   -webkit-flex:1;
   flex:1;
@@ -1426,7 +1427,11 @@ button:focus-visible, input:focus-visible{
 /* Exact 15-Line Printed Qaloon Mushaf Layout */
 .quran.mode-lines{
   padding:2px 0;
-  line-height:2.05;
+  line-height:2.02;
+}
+.quran.mode-lines .enum{
+  font-size:0.9em;
+  margin:0 0.16em;
 }
 .mLine{
   display:block;

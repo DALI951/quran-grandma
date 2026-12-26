@@ -1,5 +1,5 @@
-// Service worker — makes the app work offline and installable.
-const VERSION = "quran-grandma-v2.0.0";
+// Service worker — makes مصحف قالون work 100% offline and installable.
+const VERSION = "mushaf-qaloon-v3.0.0";
 const ASSETS = [
   "./",
   "./index.html",
@@ -13,6 +13,7 @@ const ASSETS = [
   "./data/c4.js",
   "./data/c5.js",
   "./data/c6.js",
+  "./qaloon.10.woff2",
   "./amiri-quran.woff2",
   "./icon.svg",
   "./icon-192.png",

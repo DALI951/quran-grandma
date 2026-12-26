@@ -1,72 +1,39 @@
-# quran-grandma · قرآن منّي لجدّتي (v2.0.0)
+# مصحف قالون · القرآن الكريم برواية قالون عن نافع (v3.0.0)
 
-A simple, dignified Quran reader made for an elderly grandmother (Dali's). Built for **100% scroll-and-tap navigation** — no typing, no search keyboard, no accounts, and completely offline reading.
+A complete, offline-first **Qaloon 'an Nafi' (رواية قالون عن نافع — العد المدني الأخير)** Quran Mushaf application for Android (APK) and Web (PWA), designed for everyday users with optional large-UI accessibility mode.
 
-## What's in v2.0.0
+## What's New in v3.0.0
 
-- **Zero-typing 3-tab Home screen**:
-  - **المفضلة (Favorites)**: 6 default quick-access surahs (الفاتحة، يس، الرحمن، الواقعة، الملك، الكهف), a one-tap shortcut to **آية الكرسي** (opens Surah 2 directly on the page of Ayah 255), plus her own starred surahs.
-  - **السور (Surahs)**: Quick range jump pills (`١ – ٣٠`, `٣١ – ٦٠`, `٦١ – ٩٠`, `٩١ – ١١٤ قصار السور`) and large tap rows with saved-ayah indicators and proper Arabic hamzas.
-  - **الأجزاء (Juz)**: All 30 Juz cards jumping straight to the exact starting surah and ayah (highlighting famous Juz like عمّ، تبارك، قد سمع).
-  - **Hero Continue Card**: Resumes her last surah, page, and ayah in one tap.
-- **Paginated Mushaf Reader**:
-  - Splits long surahs (such as Al-Baqarah) into comfortable pages with big Previous/Next page buttons, tap-any-ayah bookmarking, per-surah saved progress, and Sajdah indicators.
-  - Switchable **مصحف متصل** (flowing) vs **آية بآية** (verse-by-verse) reading styles, Arabic-Indic (`١٢٣`) vs Western (`123`) numerals, 6 font sizes (`أ−` / `أ+`), and 3 themes (**ورقي** Cream, **ليلي** Night, **واضح** High Contrast).
-- **Manual In-App Update Check**:
-  - Optional check in Settings queries GitHub Releases (`DALI951/quran-grandma/releases/latest`) on demand and opens allowlisted GitHub release/APK URLs. Offline launches never show network popups.
+- **100% Authentic Qaloon 604-Page Mushaf (`رواية قالون عن نافع`)**:
+  - Built directly from official **KFGQPC Uthmanic Qaloon** data (**6,214 ayahs**, **604 authentic pages**, **30 Juz**, **60 Hizb**, **11 Maliki/Qaloon Sajdahs**, and exact **15-line** printed breaks) with the bundled official **`qaloon.10.woff2`** font.
+  - **Honest Partial Surah Pages**: When opening a Surah whose first, last, or only page shares a Mushaf page with another surah (e.g., Al-Kahf on p. 293, Al-Mulk on p. 564, Al-Ikhlas on p. 604), the reader shows **only that Surah's authentic portion of that page** (with exact line-range info and an optional one-tap button to view the complete Mushaf page).
+  - **Exact Split-Page Verses**: Correctly splits the 4 Qaloon verses that span two Mushaf pages (`4:44`, `20:86`, `24:36`, `24:42`) at the exact printed word boundary.
+  - **Full 604-Page Mushaf Mode**: Flip continuously from page 1 to 604 with ornate Surah header banners, swipe gestures, keyboard arrows, and quick page/Juz/Hizb navigation.
+- **3 Reading Layouts**:
+  - **مصحف متصل** (Justified Qaloon Mushaf with adjustable font size `18px–52px`)
+  - **١٥ سطراً — كالمطبوع** (Exact 15-line printed Qaloon Mushaf layout with automatic line fitting)
+  - **آية بآية** (Verse-by-verse cards grouped by authentic Mushaf page)
+- **Clean Reading — Toggleable Verse Highlight**:
+  - Dedicated **«تظليل الآية أثناء القراءة»** toggle in both the Reader toolbar and Settings (OFF by default for pure distraction-free reading without yellow highlighting; turn ON anytime).
+- **Everyday User Features**:
+  - **Full-Text Offline Search**: Search Surahs and all 6,214 Qaloon verses completely offline with smart Arabic normalization (ignoring tashkeel, hamzas, and Qaloon marks).
+  - **Multi-Bookmarks & Verse Actions**: Tap any ayah to save position, add/remove named bookmarks with notes, copy, or share via Android Share / Web Share.
+  - **Khatmah & Daily Wird Tracker**: Track pages read out of 604, daily reading goal, streak counter, and built-in **دعاء ختم القرآن الكريم**.
+  - **Complete Qaloon Navigation**: 114 Surahs (with Meccan/Medinan filter & live search), 30 Juz, 60 Hizb, Direct Page Jump (1–604), and all 11 Qaloon Sajdahs.
+  - **On-Demand Qaloon Audio Recitation**: Optional online streaming of verified Qaloon reciters (Al-Husary, Al-Hudhaify, Al-Dokali, Al-Tarabulsi) with playback speed and scrubber.
+  - **4 Themes + Comfort UI Scale**: Cream (`ورقي`), Warm Sepia (`بني دافئ`), Night (`ليلي`), and High Contrast (`واضح`), plus optional **Large UI Mode** (`مكبّر`) for seniors.
+  - **Backup & Restore + Background Android Updates**: Export/import JSON backups of bookmarks, Khatmah, and settings; native Android `DownloadManager` background APK updates with notifications, concurrency locking, and instant Cancel.
 
-## Old & Budget Android Optimizations
+## Android APK & CI (GitHub Actions)
 
-The `android/` wrapper is a pure Android framework WebView app (**`minSdk 21` / Android 5.0+**, `compileSdk 34`, `targetSdk 34`, zero AndroidX or external Gradle dependencies):
+Every push to `main` runs `.github/workflows/build.yml`: `npm test` → **build APK** (`gradle -p android -q assembleRelease`) → deploy GitHub Pages. Every `v*` tag attaches `mushaf-qaloon-vX.Y.Z.apk` to a GitHub Release.
 
-- **Virtual HTTPS Origin (`https://quran.local/`)**: `MainActivity.java` serves `assets/www/` via `WebViewClient.shouldInterceptRequest` (and `ServiceWorkerController` on API 24+) with strict MIME types and path-traversal blocking. This prevents `file://` CORS blocking of `amiri-quran.woff2` on modern Android 14/15 WebViews while working identically back to Android 5.0.
-- **Hardware & Gesture Back**: Properly integrates `OnBackInvokedCallback` (API 33+) and `onBackPressed()` (API < 33) with `window.App.back()`, closing modals → exiting reader → returning to Favorites tab before exiting the app.
-- **Low-RAM & Budget Device Stability**:
-  - Chunked Quran data (`data/meta.js` + `data/c1.js`..`data/c6.js`, ~1.37 MB total) loaded on demand; the monolithic `quran-data.js` is kept solely as an offline build source and excluded from the APK and GitHub Pages builds.
-  - `setTextZoom(100)` locks WebView text scaling, `FLAG_KEEP_SCREEN_ON` keeps the screen awake while reading, `fitsSystemWindows` prevents Android 14/15 bar overlap, and `onRenderProcessGone` (API 26+) recovers cleanly if the OS reclaims the renderer on 2–3 GB RAM devices.
-- **Legacy WebView Compat Guard**: Strict ES5 JavaScript (`app-config.js`, `app.js`) and fallback-guarded CSS (`styles.css`) compatible with stock Android 5/6 WebViews (Chromium 37–44), enforced automatically by `npm test`.
-- **Minimal Permissions**: Only `android.permission.INTERNET` (solely for user-initiated update checks in Settings). Zero location, storage, or camera permissions.
-
-## Android APK & Signing (GitHub Actions)
-
-Every push to `main` runs `.github/workflows/build.yml`: `npm test` → **build APK** (`gradle -p android -q assembleRelease`) → deploy GitHub Pages. Every `v*` tag attaches `quran-grandma-vX.Y.Z.apk` to a GitHub Release.
-
-**Release keystore (optional but recommended).** Without it the APK is signed with a debug key (installs fine, though reinstalling over an existing build requires matching signatures). For a stable signature, add these GitHub repository secrets:
-
-| Secret | Value |
-|---|---|
-| `KEYSTORE_B64` | `base64 -w0 keystore.jks` |
-| `KEYSTORE_PASS` | keystore store password |
-| `KEYSTORE_ALIAS` | key alias (e.g. `quran`) |
-| `KEYSTORE_KEY_PASS` | key password |
-
-Local `android/app/keystore.jks`, `android/app/keystore.properties`, and `KEYSTORE_SECRETS.txt` are gitignored — never commit them.
-
-## Files
-
-| Path | Purpose |
-|---|---|
-| `index.html`, `styles.css`, `app.js` | Reader & 3-tab UI (strict ES5 + legacy-safe CSS) |
-| `app-config.js` | Version, tabs, shortcuts, surah ranges, font sizes, pagination limits |
-| `data/meta.js`, `data/c1.js`..`data/c6.js` | Generated metadata (114 surahs, 30 Juz) and 6 on-demand verse chunks |
-| `amiri-quran.woff2` | Embedded Uthmani reading font |
-| `icon.svg`, `icon-192.png`, `icon-512.png`, `manifest.webmanifest`, `sw.js` | Vector/PNG icons & offline PWA assets |
-| `android/` | Pure framework `MainActivity.java` (`https://quran.local/`) + Gradle APK config |
-| `.github/workflows/build.yml` | CI test, APK build/release, and GitHub Pages deployment |
-| `scripts/build-data.mjs` | Rebuilds `data/meta.js` and `data/c1.js`..`c6.js` offline from `quran-data.js` (or `--fetch`) |
-| `scripts/verify.js` | `jsdom` + ES5/CSS compatibility + Android/CI verification suite |
-| `quran-data.js` | Offline Uthmani source data (excluded from APK & Pages bundles) |
+Supports Android 5.0+ (`minSdk 21`, `compileSdk 34`, `targetSdk 34`) with pure Android framework (`MainActivity.java`, zero AndroidX dependencies), virtual HTTPS origin (`https://quran.local/`), and strict ES5 / legacy-fallback CSS compatibility.
 
 ## Develop & Test
 
 ```bash
 npm install
-npm run build   # rebuild data/meta.js & data/c1.js..c6.js from quran-data.js (add --fetch to pull API)
-npm test        # run jsdom, data, UI, ES5/CSS compat, and Android/CI checks
-```
-
-Quick local preview (serve over HTTP so chunk scripts and service worker load cleanly):
-
-```bash
-python3 -m http.server 8000
+npm run build   # rebuild data/meta.js & data/c1.js..c6.js offline from qaloon-source.json (add --fetch to refresh upstream)
+npm test        # run full jsdom, Qaloon data, partial-page, UI, ES5/CSS compat, and Android/CI verification suite
 ```
