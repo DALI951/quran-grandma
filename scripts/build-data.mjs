@@ -1,96 +1,66 @@
-// Builds data/meta.js and data/c1.js..data/c6.js (offline-first from quran-data.js,
-// or from /tmp/quran.json / alquran.cloud Uthmani API when --fetch is passed).
-// Usage: node scripts/build-data.mjs [--fetch]
+// Builds authentic Qaloon 'an Nafi' (رواية قالون عن نافع — العد المدني الأخير)
+// 604-page Mushaf data: data/meta.js and data/c1.js..data/c6.js.
+// Offline-first from qaloon-source.json; pass --fetch to refresh from official KFGQPC mirrors.
+// Usage: node scripts/build-data.mjs [--fetch] [--scratch <dir>]
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import vm from 'node:vm';
 
-const API_URL = 'https://api.alquran.cloud/v1/quran/quran-uthmani';
-const TMP_SRC = '/tmp/quran.json';
-const QURAN_DATA_PATH = new URL('../quran-data.js', import.meta.url);
+const KFGQPC_V10_URL =
+  'https://raw.githubusercontent.com/thetruetruth/quran-data-kfgqpc/main/qaloon/data/QaloonData_v10.json';
+const QURAN_WS_QALUN_URL =
+  'https://raw.githubusercontent.com/quran-ws/quran-text/main/data/mushaf/qalun.json';
+
+const SOURCE_OUT = new URL('../qaloon-source.json', import.meta.url);
 const DATA_DIR = new URL('../data/', import.meta.url);
 const META_OUT = new URL('../data/meta.js', import.meta.url);
 const chunkOutUrl = (c) => new URL(`../data/c${c}.js`, import.meta.url);
 
-// Canonical Arabic surah display names preserving proper hamzas (أ إ آ)
-// Note: 82 (الانفطار) and 84 (الانشقاق) use hamzat wasl with no hamza.
-const HAMZA_NAMES = {
-  3: 'آل عمران',
-  6: 'الأنعام',
-  7: 'الأعراف',
-  8: 'الأنفال',
-  14: 'إبراهيم',
-  17: 'الإسراء',
-  21: 'الأنبياء',
-  33: 'الأحزاب',
-  34: 'سبأ',
-  46: 'الأحقاف',
-  76: 'الإنسان',
-  78: 'النبأ',
-  87: 'الأعلى',
-  112: 'الإخلاص',
-};
-
-// Balanced chunk mapping across 114 surahs
-function getChunkNumber(surahNum) {
-  if (surahNum <= 4) return 1;
-  if (surahNum <= 11) return 2;
-  if (surahNum <= 23) return 3;
-  if (surahNum <= 42) return 4;
-  if (surahNum <= 72) return 5;
-  return 6;
-}
-
-// Verified Madinah Hafs 30 Juz boundaries
-const JUZ_BOUNDARIES = [
-  { j: 1, surah: 1, ayah: 1, label: 'الفاتحة والبقرة' },
-  { j: 2, surah: 2, ayah: 142, label: '' },
-  { j: 3, surah: 2, ayah: 253, label: '' },
-  { j: 4, surah: 3, ayah: 93, label: '' },
-  { j: 5, surah: 4, ayah: 24, label: '' },
-  { j: 6, surah: 4, ayah: 148, label: '' },
-  { j: 7, surah: 5, ayah: 82, label: '' },
-  { j: 8, surah: 6, ayah: 111, label: '' },
-  { j: 9, surah: 7, ayah: 88, label: '' },
-  { j: 10, surah: 8, ayah: 41, label: '' },
-  { j: 11, surah: 9, ayah: 93, label: '' },
-  { j: 12, surah: 11, ayah: 6, label: '' },
-  { j: 13, surah: 12, ayah: 53, label: '' },
-  { j: 14, surah: 15, ayah: 1, label: '' },
-  { j: 15, surah: 17, ayah: 1, label: '' },
-  { j: 16, surah: 18, ayah: 75, label: '' },
-  { j: 17, surah: 21, ayah: 1, label: '' },
-  { j: 18, surah: 23, ayah: 1, label: '' },
-  { j: 19, surah: 25, ayah: 21, label: '' },
-  { j: 20, surah: 27, ayah: 56, label: '' },
-  { j: 21, surah: 29, ayah: 46, label: '' },
-  { j: 22, surah: 33, ayah: 31, label: '' },
-  { j: 23, surah: 36, ayah: 28, label: '' },
-  { j: 24, surah: 39, ayah: 32, label: '' },
-  { j: 25, surah: 41, ayah: 47, label: '' },
-  { j: 26, surah: 46, ayah: 1, label: '' },
-  { j: 27, surah: 51, ayah: 31, label: '' },
-  { j: 28, surah: 58, ayah: 1, label: 'قد سمع' },
-  { j: 29, surah: 67, ayah: 1, label: 'تبارك' },
-  { j: 30, surah: 78, ayah: 1, label: 'عمّ' },
+// Canonical Arabic surah names preserving proper hamzas (أ إ آ) and hamzat wasl (82, 84)
+const CANONICAL_SURAH_NAMES = [
+  'الفاتحة', 'البقرة', 'آل عمران', 'النساء', 'المائدة', 'الأنعام', 'الأعراف', 'الأنفال',
+  'التوبة', 'يونس', 'هود', 'يوسف', 'الرعد', 'إبراهيم', 'الحجر', 'النحل',
+  'الإسراء', 'الكهف', 'مريم', 'طه', 'الأنبياء', 'الحج', 'المؤمنون', 'النور',
+  'الفرقان', 'الشعراء', 'النمل', 'القصص', 'العنكبوت', 'الروم', 'لقمان', 'السجدة',
+  'الأحزاب', 'سبأ', 'فاطر', 'يس', 'الصافات', 'ص', 'الزمر', 'غافر',
+  'فصلت', 'الشورى', 'الزخرف', 'الدخان', 'الجاثية', 'الأحقاف', 'محمد', 'الفتح',
+  'الحجرات', 'ق', 'الذاريات', 'الطور', 'النجم', 'القمر', 'الرحمن', 'الواقعة',
+  'الحديد', 'المجادلة', 'الحشر', 'الممتحنة', 'الصف', 'الجمعة', 'المنافقون', 'التغابن',
+  'الطلاق', 'التحريم', 'الملك', 'القلم', 'الحاقة', 'المعارج', 'نوح', 'الجن',
+  'المزمل', 'المدثر', 'القيامة', 'الإنسان', 'المرسلات', 'النبأ', 'النازعات', 'عبس',
+  'التكوير', 'الانفطار', 'المطففين', 'الانشقاق', 'البروج', 'الطارق', 'الأعلى', 'الغاشية',
+  'الفجر', 'البلد', 'الشمس', 'الليل', 'الضحى', 'الشرح', 'التين', 'العلق',
+  'القدر', 'البينة', 'الزلزلة', 'العاديات', 'القارعة', 'التكاثر', 'العصر', 'الهمزة',
+  'الفيل', 'قريش', 'الماعون', 'الكوثر', 'الكافرون', 'النصر', 'المسد', 'الإخلاص',
+  'الفلق', 'الناس'
 ];
 
-function getSurahStartingJuz(surahNum) {
-  let startingJuz = 1;
-  for (const b of JUZ_BOUNDARIES) {
-    if (b.surah < surahNum || (b.surah === surahNum && b.ayah <= 1)) {
-      startingJuz = b.j;
-    }
-  }
-  return startingJuz;
-}
+// Famous Juz labels for quick recognition
+const JUZ_LABELS = {
+  1: 'الفاتحة والبقرة',
+  28: 'قد سمع',
+  29: 'تبارك',
+  30: 'عمّ',
+};
 
-// Replace alef waslah (ٱ -> ا) and strip tashkeel/tatweel, preserving أ إ آ
-function stripDiacriticsPreserveHamza(s) {
-  return s
-    .replace(/\u0671/g, 'ا')
-    .replace(/\u0640/g, '')
-    .replace(/[\u064B-\u0652\u0653\u0654\u0670\u06D6-\u06ED]/g, '')
-    .trim();
+// Authentic Qaloon Basmala (from KFGQPC Qaloon v10 — 27:30)
+const QALOON_BASMALA = 'بِسْمِ اِ۬للَّهِ اِ۬لرَّحْمَٰنِ اِ۬لرَّحِيمِ';
+
+// Two ayahs where KFGQPC v3 joins token 0+1 relative to v10 spacing before an internal line break
+const WORD_OFFSET_FIX = {
+  '7:97': 1,
+  '15:7': 1,
+};
+
+// Balanced 6-chunk page mapping covering all 604 Qaloon Mushaf pages:
+// c1: 1..100, c2: 101..200, c3: 201..300, c4: 301..400, c5: 401..500, c6: 501..604
+function getPageChunk(pageNum) {
+  if (pageNum <= 100) return 1;
+  if (pageNum <= 200) return 2;
+  if (pageNum <= 300) return 3;
+  if (pageNum <= 400) return 4;
+  if (pageNum <= 500) return 5;
+  return 6;
 }
 
 function toSafeJson(obj) {
@@ -99,140 +69,282 @@ function toSafeJson(obj) {
     .replace(/\u2029/g, '\\u2029');
 }
 
-async function fetchApiJson() {
-  console.log('fetching quran-uthmani from API…');
-  const res = await fetch(API_URL);
-  if (!res.ok) {
-    throw new Error(`API fetch failed with HTTP ${res.status}`);
-  }
-  const json = await res.json();
-  try {
-    mkdirSync('/tmp', { recursive: true });
-    writeFileSync(TMP_SRC, JSON.stringify(json), 'utf8');
-  } catch {
-    // Non-fatal if /tmp cannot be written on this platform
-  }
-  return json;
+function tokenizeV10(text) {
+  const parts = text.replace(/\u06DE\u00A0/g, '\u06DE\u0001').split(/\s+/).filter(Boolean);
+  return parts.map((t) => t.replace(/\u06DE\u0001/g, '\u06DE\u00A0'));
 }
 
-function loadFromLocalQuranDataJs() {
-  if (!existsSync(QURAN_DATA_PATH)) {
-    throw new Error('Local quran-data.js not found and --fetch was not specified');
+function wordToAyahIdx(q, w) {
+  for (let s = 0; s < 114; s++) {
+    const ss = q.surah_starts[s];
+    const fa = q.ayah_starts[q.surahs[s].first_ayah];
+    if (w >= ss && w < fa) return q.surahs[s].first_ayah;
   }
-  const code = readFileSync(QURAN_DATA_PATH, 'utf8');
-  const sandbox = { window: {} };
-  vm.runInNewContext(code, sandbox);
-  const arr = sandbox.window.QURAN_DATA;
-  if (!Array.isArray(arr) || arr.length !== 114) {
-    throw new Error('Expected 114 surahs in quran-data.js');
-  }
-  return arr;
-}
-
-function buildFromApiSurahs(rawSurahs) {
-  if (!Array.isArray(rawSurahs) || rawSurahs.length !== 114) {
-    throw new Error('Expected 114 surahs in API JSON, got ' + (rawSurahs ? rawSurahs.length : 0));
-  }
-  const basmala = rawSurahs[0].ayahs[0].text.replace(/^\uFEFF/, '');
-  const surahs = rawSurahs.map((s) => {
-    const rawName = s.name.replace(/^\s*سُورَةُ\s*/, '').trim();
-    const an = stripDiacriticsPreserveHamza(rawName);
-    const v = s.ayahs.map((a) => a.text.replace(/^\uFEFF/, ''));
-    if (s.number !== 1 && s.number !== 9 && v[0].startsWith(basmala)) {
-      v[0] = v[0].slice(basmala.length).replace(/^\s+/, '');
+  let lo = 0;
+  let hi = q.ayah_starts.length - 1;
+  let ans = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (q.ayah_starts[mid] <= w) {
+      ans = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
     }
+  }
+  return ans;
+}
+
+async function fetchJson(url) {
+  console.log('fetching ' + url + ' …');
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Fetch failed (${res.status}): ${url}`);
+  return res.json();
+}
+
+function buildSourceFromUpstream(v10, q) {
+  if (!Array.isArray(v10) || v10.length !== 6214) {
+    throw new Error('Expected 6214 rows in KFGQPC Qaloon v10, got ' + (v10 ? v10.length : 0));
+  }
+  if (!q || !Array.isArray(q.words) || !Array.isArray(q.page_starts) || q.page_starts.length !== 604) {
+    throw new Error('Invalid quran-ws qalun.json structure');
+  }
+
+  const lineStartSet = new Set(q.line_starts);
+  const pageStartSet = new Set(q.page_starts);
+
+  // Build pages 1..604
+  const pages = {};
+  for (let p = 1; p <= 604; p++) pages[String(p)] = [];
+
+  const surahStats = Array.from({ length: 114 }, (_, idx) => ({
+    n: idx + 1,
+    an: CANONICAL_SURAH_NAMES[idx],
+    count: 0,
+    bsl: idx + 1 !== 9, // In Qaloon, Surah 1 (Al-Fatihah) ALSO prints Basmala above Ayah 1; only Surah 9 omits it
+    rev: q.surahs[idx].revelation === 'madani' ? 'd' : 'm',
+    juz: 0,
+    pStart: 999,
+    pEnd: 0,
+  }));
+
+  const juzMap = new Map();
+  const sajdahs = [];
+
+  for (let a = 0; a < 6214; a++) {
+    const row = v10[a];
+    const sNum = row.sura_no;
+    const aNum = row.aya_no;
+    const key = `${sNum}:${aNum}`;
+    const sm = surahStats[sNum - 1];
+    sm.count++;
+
+    const rawText = row.aya_text.replace(/^\uFEFF/, '').replace(/\u00A0[\u0660-\u0669]+$/, '').trim();
+    const pageParts = String(row.page).split(/[-–]/).map((x) => Number(x.trim()));
+    const firstPage = pageParts[0];
+    const lastPage = pageParts[pageParts.length - 1];
+
+    if (sm.juz === 0) sm.juz = row.jozz;
+    if (firstPage < sm.pStart) sm.pStart = firstPage;
+    if (lastPage > sm.pEnd) sm.pEnd = lastPage;
+
+    if (!juzMap.has(row.jozz)) {
+      juzMap.set(row.jozz, {
+        j: row.jozz,
+        surah: sNum,
+        ayah: aNum,
+        page: firstPage,
+        label: JUZ_LABELS[row.jozz] || '',
+      });
+    }
+
+    const hasSajdah = rawText.indexOf('\u06E9') !== -1;
+    if (hasSajdah) {
+      sajdahs.push({ surah: sNum, ayah: aNum, page: lastPage });
+    }
+
+    // Compute exact line breaks using q.line_starts
+    const wsStart = q.ayah_starts[a];
+    let wsEnd = a + 1 < 6214 ? q.ayah_starts[a + 1] : q.words.length;
+    if (a + 1 < 6214 && v10[a + 1].sura_no !== sNum) {
+      wsEnd = q.surah_starts[sNum]; // surah_starts is 0-indexed so sNum === next surah index
+    }
+    const offset = WORD_OFFSET_FIX[key] || 0;
+
+    if (pageParts.length === 2) {
+      // Split-page verse (exact 4 verses: 4:44, 20:86, 24:36, 24:42)
+      const splitParts = rawText.split('  ');
+      if (splitParts.length !== 2) {
+        throw new Error(`Expected double-space split in ${key}`);
+      }
+      const p1Toks = tokenizeV10(splitParts[0]);
+      const p2Toks = tokenizeV10(splitParts[1]);
+
+      let p1Out = '';
+      for (let i = 0; i < p1Toks.length; i++) {
+        if (i > 0) {
+          const w = wsStart + i - offset;
+          p1Out += i > offset && lineStartSet.has(w) ? '\n' : ' ';
+        }
+        p1Out += p1Toks[i];
+      }
+
+      let p2Out = '';
+      for (let i = 0; i < p2Toks.length; i++) {
+        if (i > 0) {
+          const w = wsStart + p1Toks.length + i - offset;
+          p2Out += lineStartSet.has(w) ? '\n' : ' ';
+        }
+        p2Out += p2Toks[i];
+      }
+
+      const p1Lines = p1Out.split('\n').length;
+      const p2Lines = p2Out.split('\n').length;
+      const p1Flag = 1; // continues on next page
+      const p2Flag = 2 | (hasSajdah ? 4 : 0); // continued from previous page
+
+      pages[String(firstPage)].push([sNum, aNum, p1Out, row.line_start, row.line_start + p1Lines - 1, p1Flag]);
+      pages[String(lastPage)].push([sNum, aNum, p2Out, 1, p2Lines, p2Flag]);
+    } else {
+      const toks = tokenizeV10(rawText);
+      let out = '';
+      for (let i = 0; i < toks.length; i++) {
+        if (i > 0) {
+          const w = wsStart + i - offset;
+          if (i > offset && lineStartSet.has(w) && !pageStartSet.has(w)) {
+            out += '\n';
+          } else {
+            out += ' ';
+          }
+        }
+        out += toks[i];
+      }
+      const flags = hasSajdah ? 4 : 0;
+      const tuple = [sNum, aNum, out, row.line_start, row.line_end];
+      if (flags) tuple.push(flags);
+      pages[String(firstPage)].push(tuple);
+    }
+  }
+
+  // Build 30 Juz list sorted
+  const juz = Array.from(juzMap.values()).sort((a, b) => a.j - b.j);
+
+  // Build 60 Hizb list from q.hizb_starts
+  const hizb = q.hizb_starts.map((w, idx) => {
+    const aIdx = wordToAyahIdx(q, w);
+    const row = v10[aIdx];
+    const p = Number(String(row.page).split(/[-–]/)[0]);
     return {
-      n: s.number,
-      an,
-      count: s.ayahs.length,
-      bsl: s.number !== 1 && s.number !== 9,
-      c: getChunkNumber(s.number),
-      juz: getSurahStartingJuz(s.number),
-      v,
+      h: idx + 1,
+      juz: Math.floor(idx / 2) + 1,
+      surah: row.sura_no,
+      ayah: row.aya_no,
+      page: p,
     };
   });
-  return { basmala, surahs };
-}
 
-function buildFromLocalData(localArr) {
-  const basmala = localArr[0].v[0].replace(/^\uFEFF/, '');
-  const surahs = localArr.map((s) => {
-    const v = s.v.map((t) => t.replace(/^\uFEFF/, ''));
-    if (s.n !== 1 && s.n !== 9 && v[0].startsWith(basmala)) {
-      v[0] = v[0].slice(basmala.length).replace(/^\s+/, '');
+  // Build compact per-page metadata array (index 0 => page 1 .. index 603 => page 604)
+  // Each item: [juz, hizb, firstSurah, lastSurah]
+  const pageMeta = [];
+  for (let p = 1; p <= 604; p++) {
+    const entries = pages[String(p)];
+    const firstS = entries[0][0];
+    const firstA = entries[0][1];
+    const lastS = entries[entries.length - 1][0];
+    // Find juz & hizb covering this page's first verse
+    let pJuz = 1;
+    for (const jz of juz) {
+      if (jz.page < p || (jz.page === p && (jz.surah < firstS || (jz.surah === firstS && jz.ayah <= firstA)))) {
+        pJuz = jz.j;
+      }
     }
-    const an = HAMZA_NAMES[s.n] || s.an;
-    return {
-      n: s.n,
-      an,
-      count: v.length,
-      bsl: s.n !== 1 && s.n !== 9,
-      c: getChunkNumber(s.n),
-      juz: getSurahStartingJuz(s.n),
-      v,
-    };
-  });
-  return { basmala, surahs };
+    let pHizb = 1;
+    for (const hz of hizb) {
+      if (hz.page < p || (hz.page === p && (hz.surah < firstS || (hz.surah === firstS && hz.ayah <= firstA)))) {
+        pHizb = hz.h;
+      }
+    }
+    pageMeta.push([pJuz, pHizb, firstS, lastS]);
+  }
+
+  return {
+    riwaya: 'قالون عن نافع',
+    counting: 'المدني الأخير',
+    totalPages: 604,
+    totalAyahs: 6214,
+    basmala: QALOON_BASMALA,
+    surahs: surahStats,
+    juz,
+    hizb,
+    sajdahs,
+    pageMeta,
+    pages,
+  };
 }
 
-const forceFetch = process.argv.includes('--fetch');
-let built;
+// Parse CLI args
+const args = process.argv.slice(2);
+const forceFetch = args.includes('--fetch');
+const scratchIdx = args.indexOf('--scratch');
+const scratchDir = scratchIdx !== -1 ? args[scratchIdx + 1] : null;
+
+let source;
 if (forceFetch) {
-  const raw = await fetchApiJson();
-  built = buildFromApiSurahs(raw.data.surahs);
-} else if (existsSync(TMP_SRC)) {
-  console.log('reading cached ' + TMP_SRC + '…');
-  const raw = JSON.parse(readFileSync(TMP_SRC, 'utf8'));
-  built = buildFromApiSurahs(raw.data.surahs);
+  const [v10, q] = await Promise.all([fetchJson(KFGQPC_V10_URL), fetchJson(QURAN_WS_QALUN_URL)]);
+  source = buildSourceFromUpstream(v10, q);
+  writeFileSync(SOURCE_OUT, JSON.stringify(source), 'utf8');
+  console.log('wrote offline source qaloon-source.json');
+} else if (scratchDir) {
+  console.log('building from local scratch directory: ' + scratchDir);
+  const v10 = JSON.parse(readFileSync(path.join(scratchDir, 'QaloonData_v10.json'), 'utf8'));
+  const q = JSON.parse(readFileSync(path.join(scratchDir, 'qalun-ws.json'), 'utf8'));
+  source = buildSourceFromUpstream(v10, q);
+  writeFileSync(SOURCE_OUT, JSON.stringify(source), 'utf8');
+  console.log('wrote offline source qaloon-source.json');
+} else if (existsSync(SOURCE_OUT)) {
+  console.log('reading offline source qaloon-source.json …');
+  source = JSON.parse(readFileSync(SOURCE_OUT, 'utf8'));
 } else {
-  console.log('reading offline source quran-data.js…');
-  built = buildFromLocalData(loadFromLocalQuranDataJs());
+  throw new Error('qaloon-source.json not found — run with --fetch to download official KFGQPC Qaloon data');
 }
 
-const { basmala, surahs } = built;
-
-// Group verses into 6 balanced chunk objects
+// Partition 604 pages into 6 balanced chunks
 const chunks = { 1: {}, 2: {}, 3: {}, 4: {}, 5: {}, 6: {} };
-for (const s of surahs) {
-  chunks[s.c][String(s.n)] = s.v;
+for (let p = 1; p <= 604; p++) {
+  const c = getPageChunk(p);
+  chunks[c][String(p)] = source.pages[String(p)];
 }
 
 const meta = {
-  basmala,
-  surahs: surahs.map((s) => ({
-    n: s.n,
-    an: s.an,
-    count: s.count,
-    bsl: s.bsl,
-    c: s.c,
-    juz: s.juz,
-  })),
-  juz: JUZ_BOUNDARIES.map((b) => ({
-    j: b.j,
-    surah: b.surah,
-    ayah: b.ayah,
-    label: b.label,
-  })),
+  riwaya: source.riwaya,
+  counting: source.counting,
+  totalPages: source.totalPages,
+  totalAyahs: source.totalAyahs,
+  basmala: source.basmala,
+  surahs: source.surahs,
+  juz: source.juz,
+  hizb: source.hizb,
+  sajdahs: source.sajdahs,
+  pageMeta: source.pageMeta,
 };
 
-// Write data/meta.js and data/c1.js .. data/c6.js
 mkdirSync(DATA_DIR, { recursive: true });
 
 const metaJs =
-  '// auto-generated by scripts/build-data.mjs — do not edit by hand\n' +
+  '// auto-generated by scripts/build-data.mjs (Qaloon 604-page Mushaf) — do not edit by hand\n' +
   'window.QURAN_META = ' + toSafeJson(meta) + ';\n';
 writeFileSync(META_OUT, metaJs, 'utf8');
 
 const chunkSizes = {};
 for (let c = 1; c <= 6; c++) {
   const chunkJs =
-    '// auto-generated by scripts/build-data.mjs — do not edit by hand\n' +
+    '// auto-generated by scripts/build-data.mjs (Qaloon 604-page Mushaf) — do not edit by hand\n' +
     'window.__Q_CHUNK(' + c + ', ' + toSafeJson(chunks[c]) + ');\n';
   writeFileSync(chunkOutUrl(c), chunkJs, 'utf8');
   chunkSizes[c] = Buffer.byteLength(chunkJs, 'utf8');
 }
 
-// Verify generated output on disk by running in an ES5 VM sandbox
+// Strict self-verification in an isolated VM sandbox
 function assert(cond, msg) {
   if (!cond) throw new Error('Assertion failed: ' + msg);
 }
@@ -252,59 +364,58 @@ for (let c = 1; c <= 6; c++) {
   vm.runInNewContext(readFileSync(chunkOutUrl(c), 'utf8'), verifySandbox);
 }
 
-const loadedMeta = verifySandbox.window.QURAN_META;
-const loadedChunks = verifySandbox.window.QURAN_CHUNKS;
+const m = verifySandbox.window.QURAN_META;
+const ch = verifySandbox.window.QURAN_CHUNKS;
 
-assert(loadedMeta && Array.isArray(loadedMeta.surahs), 'meta.surahs array present');
-assert(loadedMeta.surahs.length === 114, '114 surahs in meta');
+assert(m.surahs.length === 114, '114 surahs');
+assert(m.juz.length === 30, '30 juz');
+assert(m.hizb.length === 60, '60 hizb');
+assert(m.sajdahs.length === 11, '11 Qaloon/Maliki sajdahs');
+assert(m.pageMeta.length === 604, '604 pageMeta entries');
 
-let totalAyahs = 0;
-const coveredSurahs = new Set();
-for (let i = 0; i < loadedMeta.surahs.length; i++) {
-  const sm = loadedMeta.surahs[i];
-  assert(sm.n === i + 1, `surah index ${i + 1} matches n=${sm.n}`);
-  assert(sm.c >= 1 && sm.c <= 6, `surah ${sm.n} chunk ${sm.c} in 1..6`);
-  assert(sm.juz >= 1 && sm.juz <= 30, `surah ${sm.n} juz ${sm.juz} in 1..30`);
-  const chunk = loadedChunks[sm.c];
-  assert(chunk && Array.isArray(chunk[String(sm.n)]), `chunk ${sm.c} contains surah ${sm.n}`);
-  const verses = chunk[String(sm.n)];
-  assert(verses.length === sm.count, `surah ${sm.n} verse count ${verses.length} === ${sm.count}`);
-  coveredSurahs.add(sm.n);
-  totalAyahs += sm.count;
+let totalUniqueAyahs = 0;
+let splitPart1 = 0;
+let splitPart2 = 0;
+const surahCountsSeen = {};
+for (let p = 1; p <= 604; p++) {
+  const c = getPageChunk(p);
+  const rows = ch[c][String(p)];
+  assert(Array.isArray(rows) && rows.length > 0, `page ${p} non-empty`);
+  for (const row of rows) {
+    const [sNum, aNum, txt, ls, le, flags = 0] = row;
+    assert(sNum >= 1 && sNum <= 114, `valid surah on p${p}`);
+    assert(aNum >= 1, `valid ayah on p${p}`);
+    assert(typeof txt === 'string' && txt.length > 0, `non-empty text on p${p} ${sNum}:${aNum}`);
+    assert(ls >= 1 && ls <= 15 && le >= ls && le <= 15, `valid line range L${ls}-${le} on p${p} ${sNum}:${aNum}`);
+    assert(txt.split('\n').length === le - ls + 1, `exact line count on p${p} ${sNum}:${aNum}`);
+    if (flags & 1) {
+      splitPart1++;
+    } else {
+      if (flags & 2) splitPart2++;
+      totalUniqueAyahs++;
+      surahCountsSeen[sNum] = (surahCountsSeen[sNum] || 0) + 1;
+    }
+  }
 }
-assert(coveredSurahs.size === 114, 'all 114 surahs covered across chunks');
-assert(totalAyahs === 6236, `total ayahs === 6236 (got ${totalAyahs})`);
 
-// Verify canonical hamzas and hamzat wasl names
-for (const [nStr, expected] of Object.entries(HAMZA_NAMES)) {
-  const sm = loadedMeta.surahs[Number(nStr) - 1];
-  assert(sm.an === expected, `surah ${nStr} name "${sm.an}" === "${expected}"`);
+assert(splitPart1 === 4 && splitPart2 === 4, `4 split-page verses verified (${splitPart1}/${splitPart2})`);
+assert(totalUniqueAyahs === 6214, `total Qaloon ayahs === 6214 (got ${totalUniqueAyahs})`);
+for (const sm of m.surahs) {
+  assert(surahCountsSeen[sm.n] === sm.count, `surah ${sm.n} count ${surahCountsSeen[sm.n]} === ${sm.count}`);
 }
-assert(loadedMeta.surahs[81].an === 'الانفطار', 'surah 82 preserves hamzat wasl الانفطار');
-assert(loadedMeta.surahs[83].an === 'الانشقاق', 'surah 84 preserves hamzat wasl الانشقاق');
-
-// Verify Basmala rules
-const v1 = loadedChunks[1]['1'];
-const v2 = loadedChunks[1]['2'];
-const v9 = loadedChunks[2]['9'];
-const v27 = loadedChunks[4]['27'];
-assert(loadedMeta.surahs[0].bsl === false && v1[0] === loadedMeta.basmala, 'surah 1 keeps basmala as ayah 1');
-assert(loadedMeta.surahs[1].bsl === true && v2[0] === 'الٓمٓ', 'surah 2 has bsl=true and starts with الٓمٓ');
-assert(loadedMeta.surahs[8].bsl === false && !v9[0].startsWith(loadedMeta.basmala) && v9[0].startsWith('بَرَا'), 'surah 9 has no basmala');
-assert(v27[29].includes(loadedMeta.basmala), 'surah 27 ayah 30 keeps internal basmala');
-
-// Verify 30 Juz boundaries
-assert(Array.isArray(loadedMeta.juz) && loadedMeta.juz.length === 30, '30 juz boundaries present');
-for (let i = 0; i < 30; i++) {
-  const jz = loadedMeta.juz[i];
-  assert(jz.j === i + 1, `juz[${i}].j === ${i + 1}`);
-  const sm = loadedMeta.surahs[jz.surah - 1];
-  assert(sm && jz.ayah >= 1 && jz.ayah <= sm.count, `juz ${jz.j} boundary ${jz.surah}:${jz.ayah} valid`);
-}
+assert(m.surahs[0].bsl === true && m.surahs[0].count === 7, 'Surah 1 Qaloon: bsl=true, 7 ayahs');
+assert(m.surahs[1].bsl === true && m.surahs[1].count === 285, 'Surah 2 Qaloon: bsl=true, 285 ayahs');
+assert(m.surahs[8].bsl === false, 'Surah 9: bsl=false');
+assert(m.surahs[17].pStart === 293 && m.surahs[17].pEnd === 304, 'Surah 18 (Kahf): p293..p304');
+assert(m.surahs[66].pStart === 562 && m.surahs[66].pEnd === 564, 'Surah 67 (Mulk): p562..p564');
+assert(m.surahs[111].pStart === 604 && m.surahs[111].pEnd === 604, 'Surah 112 (Ikhlas): p604');
 
 const metaBytes = Buffer.byteLength(metaJs, 'utf8');
-console.log(`built ${loadedMeta.surahs.length} surahs, ${totalAyahs} ayahs, 30 juz`);
-console.log(`data/meta.js: ${(metaBytes / 1024).toFixed(1)} KB (${metaBytes} B)`);
+console.log(`Built Qaloon Mushaf: 114 surahs, ${totalUniqueAyahs} ayahs, 604 pages, 30 juz, 60 hizb, 11 sajdahs`);
+console.log(`data/meta.js: ${(metaBytes / 1024).toFixed(1)} KB`);
+let totalChunkBytes = 0;
 for (let c = 1; c <= 6; c++) {
-  console.log(`data/c${c}.js: ${(chunkSizes[c] / 1024).toFixed(1)} KB (${chunkSizes[c]} B)`);
+  totalChunkBytes += chunkSizes[c];
+  console.log(`data/c${c}.js: ${(chunkSizes[c] / 1024).toFixed(1)} KB`);
 }
+console.log(`Total chunks: ${(totalChunkBytes / 1024).toFixed(1)} KB`);
